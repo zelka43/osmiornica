@@ -32,7 +32,8 @@ src/app/
   players/, players/manage/ karty graczy, awatary (Supabase Storage)
   stats/, stats/h2h/        statystyki standardowe, osiągnięcia, medale, H2H
   tournament/, tournament/[id]  drabinka pucharowa 3–8 graczy
-  duel/                     pojedynki 1v1
+  duel/                     pojedynki 1v1 + mini-ligi (tworzenie, tabela pojedynków)
+  duel/league/[id]          liga: mini-tabela, następny mecz, terminarz kolejkami
   training/*                5 trybów treningowych (checkout/single/double/triple/punkty)
   settings/page.tsx         ustawienia: wybór wyglądu (zębatka na ekranie startowym)
   dev/page.tsx              panel admina (hasło "dart2024" w kodzie — tylko kosmetyka)
@@ -47,7 +48,8 @@ src/lib/
   checkouts.ts              tabela zakończeń 2–170
   statsCalculator.ts        statystyki, RTG, medale, osiągnięcia, tabela turniejowa
   tournament.ts             generowanie drabinki, applyLegResult, isPlayable
-  duel.ts                   grupowanie serii pojedynków, tabela pojedynków
+  duel.ts                   seriesResult (remisy, limit 2N−1 legów), grupowanie serii, tabela pojedynków
+  league.ts                 terminarz metodą kołową, stan spotkań, mini-tabela ligi (+ league.test.ts)
   voice.ts                  zapowiedzi głosowe (Web Speech API, pl/en)
 src/types/index.ts          Player, Match, Turn, Dart, Tournament, TournamentMatch…
 ```
@@ -79,6 +81,21 @@ RLS: polityki `FOR ALL USING (true)` + anon key (`NEXT_PUBLIC_*` jest publiczny 
 Przy DOWOLNYM nowym obliczeniu z meczów filtruj:
 `(m.matchType ?? "ranked") === "ranked"` (helper `rankOnly()` w statsCalculator).
 Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to bug.
+
+## Pojedynki: remisy i mini-ligi
+
+- **Remis po 20 turach**: leg pojedynku (`matchType "duel"`) bez zamknięcia, gdy KAŻDY gracz
+  ma `DUEL_MAX_ROUNDS` (20) tur → `applyRoundLimit` kończy go remisem (`completed`, `winnerId: null`,
+  `isDrawnLeg`). Turnieje bez remisów.
+- **Seria „do N”** ma maks. 2N−1 legów (`seriesResult`): ktoś ma N → wygrywa; po 2N−1 legach
+  więcej legów = zwycięzca, równo = remis spotkania. Tabela pojedynków: 3 pkt wygrana, 1 remis,
+  potem bilans legów, potem `compareTiebreak`. Remisowy leg nie jest nikomu liczony jako przegrany.
+- **Mini-liga** (3–8 graczy): definicja `League` (gracze, terminarz) w `app_state` pod kluczem
+  `league:<id>` — BEZ migracji bazy. Każde spotkanie (`LeagueFixture.id`) = zwykła seria pojedynku
+  (`duel_id`), więc wpada też do ogólnej tabeli pojedynków. Raz lub dwa razy każdy z każdym.
+  Mecze **tylko po kolei** (`nextFixture` = pierwsze nierozstrzygnięte). Mini-tabela: punkty →
+  bilans legów → bezpośrednie mecze w grupie remisujących → średnia. Ekran meczu wykrywa ligę
+  (`leagueId`) i wraca do niej; w lidze brak rewanżu. Ligi są w eksporcie/imporcie `/dev`.
 
 ## Seria legów (turnieje i pojedynki)
 
@@ -138,6 +155,9 @@ Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to 
   `border-accent-ink` (tekst/linie), `text-on-accent` (tekst na wypełnieniu); to samo dla
   `danger/warn/info/extra`. `text-accent` bez `-ink` tylko na ciemnym tle w `drog:`; nigdy `white/N` (użyj `foreground/N`).
   Różnice układu tylko wariantem `drog:`. Nowy ekran sprawdzaj w obu motywach (`/settings`).
+  `glass`/`glow-*` są w `@layer components` — utility z markupu (border-*, bg-*) je nadpisują.
+  Opcja wyboru: zaznaczona `glass border border-accent-ink ring-1 ring-accent-ink bg-accent/10
+  drog:bg-accent drog:text-on-accent`, niezaznaczona `bg-surface border border-border`.
 - Format daty: `pl-PL`. Waluta/kwoty nie występują.
 
 ## Deploy / środowisko

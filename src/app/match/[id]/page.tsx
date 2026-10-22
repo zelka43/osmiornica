@@ -29,6 +29,7 @@ import {
   saveTournament,
   updateH2H,
   recalculateAllPlayerStats,
+  getLeagues,
 } from "@/lib/store";
 import {
   validateScore,
@@ -43,7 +44,11 @@ import {
   createMatch,
   seriesStarterIndex,
   countLegWins,
+  applyRoundLimit,
+  isDrawnLeg,
+  DUEL_MAX_ROUNDS,
 } from "@/lib/matchEngine";
+import { seriesResult } from "@/lib/duel";
 import { applyLegResult } from "@/lib/tournament";
 import { getCheckout } from "@/lib/checkouts";
 import { useWakeLock } from "@/lib/useWakeLock";
@@ -150,6 +155,10 @@ export default function MatchPage({
   // Checkout wpisany w tej sesji — tylko taki można cofnąć (nie stary mecz z historii)
   const [checkoutUndoable, setCheckoutUndoable] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Pojedynek będący spotkaniem mini-ligi → powrót do ligi zamiast listy pojedynków
+  const [leagueId, setLeagueId] = useState<string | null>(null);
+  // Rozstrzygnięta seria (pojedynek/turniej) — do okna podsumowania
+  const [seriesOutcome, setSeriesOutcome] = useState<{ winnerName: string | null; score: string } | null>(null);
 
   // Zapisy idą po kolei (kolejność w bazie = kolejność tur)
   const saveChain = useRef<Promise<void>>(Promise.resolve());
@@ -183,7 +192,11 @@ export default function MatchPage({
         bullDecided = node.bullWinnerId != null;
         legs = allLegs.filter((l) => node.legMatchIds.includes(l.id));
       } else if (m.duelId) {
-        legs = await getSeriesLegs({ duelId: m.duelId });
+        const duelId = m.duelId;
+        const [seriesLegs, leagues] = await Promise.all([getSeriesLegs({ duelId }), getLeagues()]);
+        legs = seriesLegs;
+        const league = leagues.find((l) => l.fixtures.some((f) => f.id === duelId));
+        if (!cancelled) setLeagueId(league?.id ?? null);
         legNo = legs.length;
         target = m.legsTarget ?? 1;
         bullDecided = legs.some((l) => l.bullWinnerId != null);
@@ -437,7 +450,10 @@ export default function MatchPage({
   };
 
   // Wspólny koniec tury: zapis, głos/animacja, a po checkoucie statystyki i seria
-  const commitTurn = async (updated: Match) => {
+  const commitTurn = async (afterTurn: Match) => {
+    // Pojedynki: po 20 turach każdego gracza bez zamknięcia leg kończy się remisem
+    const updated =
+      afterTurn.matchType === "duel" ? applyRoundLimit(afterTurn, DUEL_MAX_ROUNDS, now()) : afterTurn;
     const turn = updated.turns[updated.turns.length - 1];
     const name = updated.playerNames[updated.playerIds.indexOf(turn.playerId)];
     if (turn.isCheckout) {
@@ -458,6 +474,12 @@ export default function MatchPage({
       // Seria: chwila na cofnięcie pomyłki, zanim powstanie kolejny leg
       if (isSeries(updated)) setSeriesLegDone(true);
       else setTimeout(() => setShowWinModal(true), 500);
+    } else if (updated.status === "completed") {
+      // Remis po limicie tur — jak przy checkoucie: chwila na cofnięcie przed kolejnym legiem
+      setLastAction(null);
+      await saved;
+      setCheckoutUndoable(true);
+      setSeriesLegDone(true);
     } else if (turn.isBust) {
       setLastAction("bust");
       announceBust(name);
@@ -497,6 +519,7 @@ export default function MatchPage({
   const continueSeries = async () => {
     if (!match) return;
     setBusy(true);
+    setSeriesOutcome(null);
     const chained =
       match.matchType === "duel" ? await chainDuel(match) : await chainTournament(match);
     setBusy(false);
@@ -561,8 +584,18 @@ export default function MatchPage({
     const target = completedLeg.legsTarget ?? 1;
 
     const allLegs = await getSeriesLegs({ duelId });
-    const wins = countLegWins(allLegs);
-    if (completedLeg.playerIds.some((pid) => (wins[pid] ?? 0) >= target)) return false;
+    const result = seriesResult(allLegs, completedLeg.playerIds, target);
+    if (result.finished) {
+      const [a, b] = completedLeg.playerIds;
+      const winnerIdx = completedLeg.playerIds.indexOf(result.winnerId ?? "");
+      const hi = Math.max(result.wins[a] ?? 0, result.wins[b] ?? 0);
+      const lo = Math.min(result.wins[a] ?? 0, result.wins[b] ?? 0);
+      setSeriesOutcome({
+        winnerName: winnerIdx >= 0 ? completedLeg.playerNames[winnerIdx] : null,
+        score: `${hi}:${lo}`,
+      });
+      return false;
+    }
     const laterLeg = allLegs.find((l) => l.createdAt > completedLeg.createdAt);
     if (laterLeg) {
       router.replace(`/match/${laterLeg.id}`);
@@ -676,7 +709,11 @@ export default function MatchPage({
       ? legInfo && legInfo.mid === match.id
         ? `Leg ${legInfo.legNo}${
             legInfo.scoreLine !== "0–0" ? ` · ${legInfo.scoreLine}` : ""
-          } · do ${legInfo.target}`
+          } · do ${legInfo.target}${
+            match.matchType === "duel"
+              ? ` · ${Math.min(Math.floor(match.turns.length / match.playerIds.length) + 1, DUEL_MAX_ROUNDS)}/${DUEL_MAX_ROUNDS}`
+              : ""
+          }`
         : null
       : null;
 
@@ -793,6 +830,10 @@ export default function MatchPage({
           {match.status === "active" ? (
             <span className="px-2.5 py-1 rounded-full bg-accent text-on-accent text-[11px] font-bold tracking-widest drog:bg-foreground drog:text-accent">
               RZUCA
+            </span>
+          ) : isDrawnLeg(match) ? (
+            <span className="px-2.5 py-1 rounded-full bg-surface-light text-foreground text-[11px] font-bold tracking-widest drog:bg-foreground drog:text-accent">
+              REMIS
             </span>
           ) : (
             heroId === match.winnerId && (
@@ -1137,12 +1178,12 @@ export default function MatchPage({
             <button
               onClick={async () => {
                 await setActiveMatch(null);
-                router.push("/duel");
+                router.push(leagueId ? `/duel/league/${leagueId}` : "/duel");
               }}
               className="w-full glass rounded-2xl p-4 flex items-center justify-center gap-2 text-sm font-medium text-danger-ink"
             >
               <Swords size={18} />
-              Powrót do pojedynków
+              {leagueId ? "Powrót do ligi" : "Powrót do pojedynków"}
             </button>
           ) : (
             <div className="flex gap-3">
@@ -1180,13 +1221,28 @@ export default function MatchPage({
               exit={{ scale: 0.9, opacity: 0 }}
               className="glass rounded-2xl p-6 w-full max-w-sm text-center"
             >
-              <Trophy size={32} className="text-warn-ink mx-auto mb-3" />
-              <h3 className="text-lg font-bold mb-1">
-                Leg dla <span className="text-accent-ink">{match.winnerName}</span>
-              </h3>
-              <p className="text-sm text-muted mb-5">
-                Zamknięcie {match.turns[match.turns.length - 1]?.turnTotal}. Wszystko się zgadza?
-              </p>
+              {match.winnerName ? (
+                <Trophy size={32} className="text-warn-ink mx-auto mb-3" />
+              ) : (
+                <Swords size={32} className="text-muted mx-auto mb-3" />
+              )}
+              {match.winnerName ? (
+                <>
+                  <h3 className="text-lg font-bold mb-1">
+                    Leg dla <span className="text-accent-ink">{match.winnerName}</span>
+                  </h3>
+                  <p className="text-sm text-muted mb-5">
+                    Zamknięcie {match.turns[match.turns.length - 1]?.turnTotal}. Wszystko się zgadza?
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h3 className="text-lg font-bold mb-1">Remis w legu</h3>
+                  <p className="text-sm text-muted mb-5">
+                    {DUEL_MAX_ROUNDS} tur bez zamknięcia. Wszystko się zgadza?
+                  </p>
+                </>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <button
                   onClick={undoLastTurn}
@@ -1300,7 +1356,7 @@ export default function MatchPage({
 
       {/* Win modal with post-match stats */}
       <AnimatePresence>
-        {showWinModal && match.winnerName && (
+        {showWinModal && (match.winnerName || seriesOutcome || isDrawnLeg(match)) && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -1322,10 +1378,27 @@ export default function MatchPage({
                 >
                   <Trophy size={48} className="text-warn-ink mx-auto mb-3" />
                 </motion.div>
-                <h2 className="text-2xl font-bold mb-1 text-accent-ink text-glow-green">
-                  {match.winnerName}
-                </h2>
-                <p className="text-muted text-sm">wygrywa mecz!</p>
+                {seriesOutcome ? (
+                  <>
+                    <h2 className="text-2xl font-bold mb-1 text-accent-ink">
+                      {seriesOutcome.winnerName ?? `Remis ${seriesOutcome.score}`}
+                    </h2>
+                    <p className="text-muted text-sm">
+                      {seriesOutcome.winnerName
+                        ? `wygrywa pojedynek ${seriesOutcome.score}!`
+                        : "pojedynek bez zwycięzcy"}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="text-2xl font-bold mb-1 text-accent-ink">
+                      {match.winnerName ?? "Remis"}
+                    </h2>
+                    <p className="text-muted text-sm">
+                      {match.winnerName ? "wygrywa mecz!" : `${DUEL_MAX_ROUNDS} tur bez zamknięcia`}
+                    </p>
+                  </>
+                )}
               </div>
 
               {/* Full post-match stats */}
@@ -1333,7 +1406,7 @@ export default function MatchPage({
                 match={match}
                 onClose={() => setShowWinModal(false)}
                 onRematch={
-                  match.tournamentId
+                  match.tournamentId || leagueId
                     ? undefined
                     : match.matchType === "duel"
                     ? handleDuelRematch

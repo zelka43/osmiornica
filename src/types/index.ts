@@ -120,6 +120,26 @@ export interface Tournament {
   completedAt: number | null;
 }
 
+// Mini-liga pojedynków: każdy z każdym. Każde spotkanie to seria legów pojedynku
+// (matchType "duel", duel_id = id spotkania). Definicja ligi trzymana w app_state.
+export interface LeagueFixture {
+  id: string;        // = duelId legów tego spotkania
+  round: number;     // numer kolejki (od 1)
+  p1Id: string;
+  p2Id: string;
+}
+
+export interface League {
+  id: string;
+  gameMode: GameMode;
+  legsTarget: number;      // spotkanie do N wygranych legów
+  doubleRound: boolean;    // mecz i rewanż
+  playerIds: string[];
+  playerNames: string[];
+  fixtures: LeagueFixture[]; // kolejność gry = kolejność w tablicy
+  createdAt: number;
+}
+
 export interface H2HRecord {
   id: string;
   player1Id: string;

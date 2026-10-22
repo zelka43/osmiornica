@@ -167,64 +167,68 @@ textarea {
   border-radius: 4px;
 }
 
-/* Karta: pełna powierzchnia + cienka linia (bez rozmycia) */
-.glass {
-  background: var(--card);
-  border: 1px solid var(--line);
-}
-
-.glass-light {
-  background: var(--surface-light);
-  border: 1px solid var(--line);
-}
-
-/* Główne akcje: delikatny cień z przesunięciem zamiast poświaty */
-.glow-green {
-  box-shadow: var(--shadow-accent);
-}
-
-.glow-red,
-.glow-blue {
-  box-shadow: var(--shadow-raised);
-}
-
-.text-glow-green,
-.text-glow-red {
-  text-shadow: none;
-}
-
-.mesh-bg {
-  background-image: none;
-}
-
-/* Shimmer loading effect */
-@keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-
-.skeleton {
-  background: linear-gradient(90deg, var(--card) 25%, var(--card-hover) 50%, var(--card) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
-  border-radius: 8px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
+/* Klasy komponentów w warstwie components — utility z markupu (border-*, bg-*) je nadpisują */
+@layer components {
+  /* Karta: pełna powierzchnia + cienka linia (bez rozmycia) */
+  .glass {
+    background: var(--card);
+    border: 1px solid var(--line);
   }
-}
 
-/* Aktywny gracz: wyraźna ramka akcentu + uniesienie (bez pulsowania) */
-.pulse-active {
-  box-shadow: var(--shadow-raised);
-}
+  .glass-light {
+    background: var(--surface-light);
+    border: 1px solid var(--line);
+  }
 
-/* Pozostali gracze przygaszeni */
-.player-inactive {
-  opacity: 0.6;
-  transition: opacity 0.3s;
+  /* Główne akcje: delikatny cień z przesunięciem zamiast poświaty */
+  .glow-green {
+    box-shadow: var(--shadow-accent);
+  }
+
+  .glow-red,
+  .glow-blue {
+    box-shadow: var(--shadow-raised);
+  }
+
+  .text-glow-green,
+  .text-glow-red {
+    text-shadow: none;
+  }
+
+  .mesh-bg {
+    background-image: none;
+  }
+
+  /* Shimmer loading effect */
+  @keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+  }
+
+  .skeleton {
+    background: linear-gradient(90deg, var(--card) 25%, var(--card-hover) 50%, var(--card) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: 8px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton {
+      animation: none;
+    }
+  }
+
+  /* Aktywny gracz: wyraźna ramka akcentu + uniesienie (bez pulsowania) */
+  .pulse-active {
+    box-shadow: var(--shadow-raised);
+  }
+
+  /* Pozostali gracze przygaszeni */
+  .player-inactive {
+    opacity: 0.6;
+    transition: opacity 0.3s;
+  }
+
 }
 
 /* Safe area for mobile */

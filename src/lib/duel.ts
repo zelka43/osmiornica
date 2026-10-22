@@ -1,5 +1,37 @@
 import type { Match, Player } from "@/types";
+import { isDrawnLeg } from "@/lib/matchEngine";
 import { compareTiebreak, type TieStats } from "@/lib/statsCalculator";
+
+export interface SeriesResult {
+  wins: Record<string, number>;
+  drawnLegs: number;
+  legsPlayed: number;
+  finished: boolean;
+  winnerId: string | null; // null przy remisie lub w toku
+  isDraw: boolean;
+}
+
+/**
+ * Wynik serii „do N wygranych legów” z remisami: seria ma maks. 2N−1 legów.
+ * Po nich (albo gdy ktoś ma N) jest rozstrzygnięta: więcej legów = zwycięzca, równo = remis.
+ */
+export function seriesResult(legs: Match[], playerIds: string[], target: number): SeriesResult {
+  const wins: Record<string, number> = {};
+  let drawnLegs = 0;
+  let legsPlayed = 0;
+  for (const leg of legs) {
+    if (leg.status !== "completed") continue;
+    legsPlayed++;
+    if (leg.winnerId) wins[leg.winnerId] = (wins[leg.winnerId] ?? 0) + 1;
+    else if (isDrawnLeg(leg)) drawnLegs++;
+  }
+  const [a, b] = playerIds;
+  const wa = wins[a] ?? 0;
+  const wb = wins[b] ?? 0;
+  const finished = wa >= target || wb >= target || legsPlayed >= 2 * target - 1;
+  const winnerId = !finished || wa === wb ? null : wa > wb ? a : b;
+  return { wins, drawnLegs, legsPlayed, finished, winnerId, isDraw: finished && wa === wb };
+}
 
 export interface DuelSummary {
   duelId: string;
@@ -10,7 +42,9 @@ export interface DuelSummary {
   w1: number;
   w2: number;
   target: number;
-  winnerId: string | null; // null = w toku
+  winnerId: string | null; // null = w toku albo remis
+  finished: boolean;
+  isDraw: boolean;
   lastActivity: number;
 }
 
@@ -32,17 +66,10 @@ export function groupDuels(duelLegs: Match[]): DuelSummary[] {
     const p2Id = first.playerIds[1];
     if (!p1Id || !p2Id) continue;
 
-    const wins: Record<string, number> = {};
-    for (const leg of legs) {
-      if (leg.status === "completed" && leg.winnerId) {
-        wins[leg.winnerId] = (wins[leg.winnerId] ?? 0) + 1;
-      }
-    }
     const target = Math.max(...legs.map((l) => l.legsTarget ?? 1));
-    const w1 = wins[p1Id] ?? 0;
-    const w2 = wins[p2Id] ?? 0;
-    const winnerId =
-      w1 >= target ? p1Id : w2 >= target ? p2Id : null;
+    const result = seriesResult(legs, [p1Id, p2Id], target);
+    const w1 = result.wins[p1Id] ?? 0;
+    const w2 = result.wins[p2Id] ?? 0;
 
     out.push({
       duelId,
@@ -53,7 +80,9 @@ export function groupDuels(duelLegs: Match[]): DuelSummary[] {
       w1,
       w2,
       target,
-      winnerId,
+      winnerId: result.winnerId,
+      finished: result.finished,
+      isDraw: result.isDraw,
       lastActivity: Math.max(...legs.map((l) => l.completedAt ?? l.createdAt)),
     });
   }
@@ -62,7 +91,9 @@ export function groupDuels(duelLegs: Match[]): DuelSummary[] {
 
 export interface DuelTableRow {
   playerId: string;
+  points: number; // 3 za wygraną, 1 za remis
   duelsWon: number;
+  duelsDrawn: number;
   duelsPlayed: number;
   legsWon: number;
   legsLost: number;
@@ -81,6 +112,7 @@ export function computeDuelTable(
 
   interface Acc {
     duelsWon: number;
+    duelsDrawn: number;
     duelsPlayed: number;
     legsWon: number;
     legsLost: number;
@@ -98,6 +130,7 @@ export function computeDuelTable(
     if (!a) {
       a = {
         duelsWon: 0,
+        duelsDrawn: 0,
         duelsPlayed: 0,
         legsWon: 0,
         legsLost: 0,
@@ -114,12 +147,16 @@ export function computeDuelTable(
   };
 
   for (const s of summaries) {
+    if (!s.finished) continue;
     const a1 = ensure(s.p1Id);
     const a2 = ensure(s.p2Id);
     if (a1 && a2) {
       a1.duelsPlayed++;
       a2.duelsPlayed++;
-      if (s.winnerId === s.p1Id) a1.duelsWon++;
+      if (s.isDraw) {
+        a1.duelsDrawn++;
+        a2.duelsDrawn++;
+      } else if (s.winnerId === s.p1Id) a1.duelsWon++;
       else if (s.winnerId === s.p2Id) a2.duelsWon++;
     }
   }
@@ -130,8 +167,9 @@ export function computeDuelTable(
       const a = ensure(pid);
       const st = leg.scores[pid];
       if (!a || !st) continue;
+      // Remisowy leg (bez zwycięzcy) nie jest niczyją przegraną
       if (leg.winnerId === pid) a.legsWon++;
-      else a.legsLost++;
+      else if (leg.winnerId) a.legsLost++;
       a.darts += st.dartsThrown;
       a.pts += st.pointsScored;
       a.dA += st.doublesAttempted;
@@ -144,7 +182,9 @@ export function computeDuelTable(
   return [...acc.entries()]
     .map(([playerId, a]): DuelTableRow => ({
       playerId,
+      points: a.duelsWon * 3 + a.duelsDrawn,
       duelsWon: a.duelsWon,
+      duelsDrawn: a.duelsDrawn,
       duelsPlayed: a.duelsPlayed,
       legsWon: a.legsWon,
       legsLost: a.legsLost,
@@ -162,8 +202,8 @@ export function computeDuelTable(
     }))
     .sort(
       (x, y) =>
-        y.duelsWon - x.duelsWon ||
-        y.legsWon - x.legsWon ||
+        y.points - x.points ||
+        (y.legsWon - y.legsLost) - (x.legsWon - x.legsLost) ||
         compareTiebreak(x.tie, y.tie)
     );
 }

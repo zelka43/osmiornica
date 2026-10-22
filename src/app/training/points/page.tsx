@@ -80,8 +80,8 @@ export default function PointsTrainingPage() {
                       onClick={() => setRoundCount(n)}
                       className={`rounded-2xl p-6 text-center transition-all duration-200 ${
                         roundCount === n
-                          ? "glass glow-green border border-accent-ink/30"
-                          : "glass border border-transparent hover:border-border-bright"
+                          ? "glass border border-accent-ink ring-1 ring-accent-ink bg-accent/10 drog:bg-accent drog:text-on-accent"
+                          : "bg-surface border border-border hover:border-border-bright"
                       }`}
                     >
                       <span className={`font-mono text-4xl font-bold ${roundCount === n ? "text-accent-ink text-glow-green" : ""}`}>

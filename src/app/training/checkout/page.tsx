@@ -180,8 +180,8 @@ export default function CheckoutTrainingPage() {
                       onClick={() => { setSelectMode(key); setCustomError(""); }}
                       className={`w-full rounded-2xl p-4 flex items-center gap-4 transition-all duration-200 ${
                         selectMode === key
-                          ? "glass glow-green border border-accent-ink/30"
-                          : "glass border border-transparent hover:border-border-bright"
+                          ? "glass border border-accent-ink ring-1 ring-accent-ink bg-accent/10 drog:bg-accent drog:text-on-accent"
+                          : "bg-surface border border-border hover:border-border-bright"
                       }`}
                     >
                       <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${

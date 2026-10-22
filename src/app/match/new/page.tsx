@@ -64,8 +64,8 @@ export default function NewGamePage() {
               <Swords className="text-danger-ink" size={22} />
             </div>
             <div className="flex-1 text-left">
-              <p className="font-bold text-base">Pojedynek 1v1</p>
-              <p className="text-sm text-muted">Do N wygranych legów · rzut na bulla · osobna tabela</p>
+              <p className="font-bold text-base">Pojedynki i mini-ligi</p>
+              <p className="text-sm text-muted">1 na 1 albo liga każdy z każdym · osobna tabela</p>
             </div>
             <ChevronRight size={18} className="text-muted" />
           </motion.button>

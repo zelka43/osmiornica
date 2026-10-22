@@ -149,8 +149,8 @@ export default function TournamentListPage() {
                       onClick={() => setGameMode(mode)}
                       className={`rounded-2xl p-3 text-center font-bold transition-all ${
                         gameMode === mode
-                          ? "glass glow-green border border-accent-ink/30 text-accent-ink"
-                          : "glass border border-transparent text-muted"
+                          ? "glass border border-accent-ink ring-1 ring-accent-ink bg-accent/10 text-accent-ink drog:bg-accent drog:text-on-accent"
+                          : "bg-surface border border-border text-muted"
                       }`}
                     >
                       {mode}
@@ -171,8 +171,8 @@ export default function TournamentListPage() {
                       onClick={() => setLegsToWin(n)}
                       className={`rounded-xl py-2 font-bold transition-all ${
                         legsToWin === n
-                          ? "glass glow-green border border-accent-ink/30 text-accent-ink"
-                          : "glass border border-transparent text-muted"
+                          ? "glass border border-accent-ink ring-1 ring-accent-ink bg-accent/10 text-accent-ink drog:bg-accent drog:text-on-accent"
+                          : "bg-surface border border-border text-muted"
                       }`}
                     >
                       {n}
@@ -189,8 +189,8 @@ export default function TournamentListPage() {
                     onClick={() => setSeeding("rating")}
                     className={`rounded-2xl p-3 flex items-center justify-center gap-2 font-semibold transition-all ${
                       seeding === "rating"
-                        ? "glass glow-green border border-accent-ink/30 text-accent-ink"
-                        : "glass border border-transparent text-muted"
+                        ? "glass border border-accent-ink ring-1 ring-accent-ink bg-accent/10 text-accent-ink drog:bg-accent drog:text-on-accent"
+                        : "bg-surface border border-border text-muted"
                     }`}
                   >
                     <BarChart3 size={16} /> Wg RTG
@@ -199,8 +199,8 @@ export default function TournamentListPage() {
                     onClick={() => setSeeding("random")}
                     className={`rounded-2xl p-3 flex items-center justify-center gap-2 font-semibold transition-all ${
                       seeding === "random"
-                        ? "glass glow-green border border-accent-ink/30 text-accent-ink"
-                        : "glass border border-transparent text-muted"
+                        ? "glass border border-accent-ink ring-1 ring-accent-ink bg-accent/10 text-accent-ink drog:bg-accent drog:text-on-accent"
+                        : "bg-surface border border-border text-muted"
                     }`}
                   >
                     <Shuffle size={16} /> Losowo
@@ -222,8 +222,10 @@ export default function TournamentListPage() {
                       <button
                         key={p.id}
                         onClick={() => togglePlayer(p.id)}
-                        className={`w-full glass rounded-2xl p-3 flex items-center gap-3 transition-all ${
-                          selected ? "border border-accent-ink/40 glow-green" : "border border-transparent"
+                        className={`w-full rounded-2xl p-3 flex items-center gap-3 transition-all ${
+                          selected
+                            ? "glass border border-accent-ink ring-1 ring-accent-ink bg-accent/10 drog:bg-accent drog:text-on-accent"
+                            : "bg-surface border border-border"
                         }`}
                       >
                         <PlayerAvatar avatarUrl={p.avatarUrl} displayName={p.displayName} colorIndex={colorIndex} size="sm" />

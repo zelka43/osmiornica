@@ -170,8 +170,8 @@ export default function RankedMatchPage() {
                   onClick={() => setGameMode(mode)}
                   className={`relative rounded-2xl p-4 text-center transition-all duration-200 ${
                     gameMode === mode
-                      ? "glass glow-green border border-accent-ink/30"
-                      : "glass border border-transparent hover:border-border-bright"
+                      ? "glass border border-accent-ink ring-1 ring-accent-ink bg-accent/10 drog:bg-accent drog:text-on-accent"
+                      : "bg-surface border border-border hover:border-border-bright"
                   }`}
                 >
                   <span
@@ -238,8 +238,8 @@ export default function RankedMatchPage() {
                       whileTap={{ scale: 0.98 }}
                       className={`w-full flex items-center gap-3 rounded-2xl p-3 transition-all duration-200 ${
                         isSelected
-                          ? "glass glow-green border border-accent-ink/20"
-                          : "glass border border-transparent hover:border-border-bright"
+                          ? "glass border border-accent-ink ring-1 ring-accent-ink bg-accent/10 drog:bg-accent drog:text-on-accent"
+                          : "bg-surface border border-border hover:border-border-bright"
                       }`}
                     >
                       <PlayerAvatar

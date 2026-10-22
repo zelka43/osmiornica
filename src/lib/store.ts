@@ -1,4 +1,4 @@
-import { Player, Match, H2HRecord, PlayerStats, Tournament, emptyStats } from "@/types";
+import { Player, Match, H2HRecord, PlayerStats, Tournament, League, emptyStats } from "@/types";
 import { supabase } from "./supabase";
 import { v4 as uuidv4 } from "uuid";
 
@@ -250,6 +250,60 @@ export async function deleteDuel(duelId: string): Promise<boolean> {
   return !error;
 }
 
+// ─── Ligi pojedynków ───
+// Definicja ligi (gracze, terminarz) w app_state pod kluczem "league:<id>" — bez migracji bazy.
+// Legi spotkań to zwykłe mecze pojedynków z duel_id = id spotkania.
+
+const LEAGUE_PREFIX = "league:";
+
+export async function getLeagues(): Promise<League[]> {
+  const { data, error } = await supabase
+    .from("app_state")
+    .select("value")
+    .like("key", `${LEAGUE_PREFIX}%`);
+  if (error) {
+    console.error("getLeagues error:", error);
+    return [];
+  }
+  return (data ?? [])
+    .map((r) => r.value as League)
+    .filter((l) => l && Array.isArray(l.fixtures))
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function getLeague(id: string): Promise<League | null> {
+  const { data, error } = await supabase
+    .from("app_state")
+    .select("value")
+    .eq("key", LEAGUE_PREFIX + id)
+    .maybeSingle();
+  if (error) console.error("getLeague error:", error);
+  return (data?.value as League | undefined) ?? null;
+}
+
+export async function saveLeague(league: League): Promise<boolean> {
+  const { error } = await supabase
+    .from("app_state")
+    .upsert({ key: LEAGUE_PREFIX + league.id, value: league });
+  if (error) console.error("saveLeague error:", error);
+  return !error;
+}
+
+/** Usuwa ligę razem z legami wszystkich jej spotkań. */
+export async function deleteLeague(league: League): Promise<boolean> {
+  const { error: legsError } = await supabase
+    .from("matches")
+    .delete()
+    .in("duel_id", league.fixtures.map((f) => f.id));
+  if (legsError) {
+    console.error("deleteLeague legs error:", legsError);
+    return false;
+  }
+  const { error } = await supabase.from("app_state").delete().eq("key", LEAGUE_PREFIX + league.id);
+  if (error) console.error("deleteLeague error:", error);
+  return !error;
+}
+
 // ─── H2H ───
 
 function getH2HKey(p1: string, p2: string): string {
@@ -492,6 +546,7 @@ export async function clearAllData(): Promise<void> {
   await supabase.from("tournaments").delete().neq("id", "");
   await supabase.from("players").delete().neq("id", "");
   await supabase.from("h2h_records").delete().neq("id", "");
+  await supabase.from("app_state").delete().like("key", `${LEAGUE_PREFIX}%`);
   await supabase
     .from("app_state")
     .update({ value: null })
@@ -503,18 +558,20 @@ interface BackupData {
   matches?: Match[];
   h2h?: H2HRecord[];
   tournaments?: Tournament[];
+  leagues?: League[];
   activeMatch?: Match | null;
 }
 
 export async function exportAllData(): Promise<string> {
-  const [players, matches, h2h, tournaments, activeMatch] = await Promise.all([
+  const [players, matches, h2h, tournaments, leagues, activeMatch] = await Promise.all([
     getPlayers(),
     getMatches(),
     getH2HRecords(),
     getTournaments(),
+    getLeagues(),
     getActiveMatch(),
   ]);
-  const data: BackupData = { players, matches, h2h, tournaments, activeMatch };
+  const data: BackupData = { players, matches, h2h, tournaments, leagues, activeMatch };
   return JSON.stringify(data);
 }
 
@@ -531,6 +588,10 @@ async function writeBackup(data: BackupData): Promise<void> {
   await insertInChunks("matches", (data.matches ?? []).map(toMatchRow));
   await insertInChunks("h2h_records", (data.h2h ?? []).map(toH2HRow));
   await insertInChunks("tournaments", (data.tournaments ?? []).map(toTournamentRow));
+  await insertInChunks(
+    "app_state",
+    (data.leagues ?? []).map((l) => ({ key: LEAGUE_PREFIX + l.id, value: l }))
+  );
   if (data.activeMatch) await setActiveMatch(data.activeMatch);
 }
 
@@ -551,6 +612,7 @@ export async function importAllData(json: string): Promise<void> {
     ["matches", data.matches],
     ["h2h", data.h2h],
     ["tournaments", data.tournaments],
+    ["leagues", data.leagues],
   ] as const) {
     if (value === undefined) continue;
     if (!Array.isArray(value)) {

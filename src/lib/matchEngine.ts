@@ -234,3 +234,21 @@ export function countLegWins(legs: Match[]): Record<string, number> {
   }
   return wins;
 }
+
+/** Pojedynki: leg bez zamknięcia po tylu turach KAŻDEGO gracza kończy się remisem. */
+export const DUEL_MAX_ROUNDS = 20;
+
+/** Leg zakończony bez zwycięzcy (remis po limicie tur). */
+export function isDrawnLeg(m: Match): boolean {
+  return m.status === "completed" && !m.winnerId;
+}
+
+/** Kończy aktywny leg remisem, gdy każdy gracz wykonał już `maxRounds` tur. */
+export function applyRoundLimit(match: Match, maxRounds: number, timestamp: number): Match {
+  if (match.status !== "active") return match;
+  const everyoneDone = match.playerIds.every(
+    (pid) => match.turns.filter((t) => t.playerId === pid).length >= maxRounds
+  );
+  if (!everyoneDone) return match;
+  return { ...match, status: "completed", winnerId: null, winnerName: null, completedAt: timestamp };
+}
