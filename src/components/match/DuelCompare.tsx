@@ -1,0 +1,93 @@
+"use client";
+
+import { computeDuelPlayerStats, dartsLabel, type DuelPlayerStats } from "@/lib/duelStats";
+import type { Match } from "@/types";
+
+interface Row {
+  label: string;
+  text: (s: DuelPlayerStats) => string;
+  // Wartość do porównania; null = brak danych. Bez `value` wiersz nie wyróżnia lepszego.
+  value?: (s: DuelPlayerStats) => number | null;
+  lowerWins?: boolean;
+}
+
+const doublesPct = (s: DuelPlayerStats) =>
+  s.doublesAttempted > 0 ? (s.doublesHit / s.doublesAttempted) * 100 : null;
+
+const ROWS: Row[] = [
+  { label: "Średnia", text: (s) => s.avg.toFixed(1), value: (s) => s.avg },
+  { label: "Pierwsze 9", text: (s) => s.first9Avg.toFixed(1), value: (s) => s.first9Avg },
+  {
+    label: "Double",
+    text: (s) => {
+      const pct = doublesPct(s);
+      return pct === null ? "—" : `${pct.toFixed(0)}% (${s.doublesHit}/${s.doublesAttempted})`;
+    },
+    value: doublesPct,
+  },
+  {
+    label: "Najw. zamknięcie",
+    text: (s) => (s.highestCheckout > 0 ? `${s.highestCheckout}` : "—"),
+    value: (s) => s.highestCheckout,
+  },
+  {
+    label: "Najszybszy leg",
+    text: (s) => (s.bestLegDarts === null ? "—" : dartsLabel(s.bestLegDarts)),
+    value: (s) => s.bestLegDarts,
+    lowerWins: true,
+  },
+  { label: "Najw. tura", text: (s) => `${s.highestTurn}`, value: (s) => s.highestTurn },
+  { label: "180", text: (s) => `${s.oneEighties}`, value: (s) => s.oneEighties },
+  { label: "100–179", text: (s) => `${s.tonPlus}`, value: (s) => s.tonPlus },
+  { label: "60–99", text: (s) => `${s.sixtyPlus}`, value: (s) => s.sixtyPlus },
+  { label: "Bust", text: (s) => `${s.busts}`, value: (s) => s.busts, lowerWins: true },
+  { label: "Lotki", text: (s) => `${s.darts}` },
+];
+
+/** 1 = lepszy pierwszy, 2 = lepszy drugi, 0 = równo albo wiersz bez porównania */
+function better(row: Row, a: DuelPlayerStats, b: DuelPlayerStats): 0 | 1 | 2 {
+  if (!row.value) return 0;
+  const va = row.value(a);
+  const vb = row.value(b);
+  if (va === vb) return 0;
+  if (va === null) return vb ? 2 : 0;
+  if (vb === null) return va ? 1 : 0;
+  return va > vb !== !!row.lowerWins ? 1 : 2;
+}
+
+/** Porównanie dwóch graczy z podanych legów (jeden leg albo cała seria pojedynku). */
+export default function DuelCompare({ legs }: { legs: Match[] }) {
+  const first = legs[0];
+  if (!first) return null;
+  const [a, b] = first.playerIds.map((pid) => computeDuelPlayerStats(legs, pid));
+  const cell = (isBetter: boolean) =>
+    `py-2 font-mono text-sm whitespace-nowrap ${isBetter ? "font-bold text-accent-ink" : "text-muted"}`;
+
+  return (
+    <table className="w-full table-fixed">
+      <thead>
+        <tr className="text-sm">
+          <th className="text-left pb-2 font-bold truncate">{first.playerNames[0]}</th>
+          <th className="w-[34%]">
+            <span className="sr-only">Statystyka</span>
+          </th>
+          <th className="text-right pb-2 font-bold truncate">{first.playerNames[1]}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {ROWS.map((row) => {
+          const win = better(row, a, b);
+          return (
+            <tr key={row.label} className="border-t border-border">
+              <td className={`text-left ${cell(win === 1)}`}>{row.text(a)}</td>
+              <th scope="row" className="py-2 text-center text-xs font-medium text-muted">
+                {row.label}
+              </th>
+              <td className={`text-right ${cell(win === 2)}`}>{row.text(b)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}

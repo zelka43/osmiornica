@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useEffect, useMemo, use } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { ChevronLeft, Play, Trophy, Trash2, ListOrdered } from "lucide-react";
+import { ChevronLeft, ChevronRight, Play, Trophy, Trash2, ListOrdered } from "lucide-react";
 import NavBar from "@/components/ui/NavBar";
 import PlayerAvatar from "@/components/ui/PlayerAvatar";
 import {
@@ -244,13 +245,11 @@ export default function LeaguePage({ params }: { params: Promise<{ id: string }>
                   .map((s) => {
                     const isNext = next?.fixture.id === s.fixture.id;
                     const { result, fixture } = s;
-                    return (
-                      <div
-                        key={fixture.id}
-                        className={`flex items-center gap-3 px-4 py-2.5 border-t border-border ${
-                          isNext ? "bg-accent/10 drog:bg-accent drog:text-on-accent" : ""
-                        }`}
-                      >
+                    const rowClass = `flex items-center gap-3 px-4 py-2.5 border-t border-border ${
+                      isNext ? "bg-accent/10 drog:bg-accent drog:text-on-accent" : ""
+                    }`;
+                    const row = (
+                      <>
                         <span className={`flex-1 truncate text-right ${result.winnerId === fixture.p1Id ? "font-bold" : ""}`}>
                           {nameOf(fixture.p1Id)}
                         </span>
@@ -260,7 +259,7 @@ export default function LeaguePage({ params }: { params: Promise<{ id: string }>
                         <span className={`flex-1 truncate ${result.winnerId === fixture.p2Id ? "font-bold" : ""}`}>
                           {nameOf(fixture.p2Id)}
                         </span>
-                        <span className="w-14 text-right text-[10px] font-bold uppercase tracking-wider shrink-0">
+                        <span className="w-14 flex items-center justify-end gap-1 text-[10px] font-bold uppercase tracking-wider shrink-0">
                           {result.isDraw ? (
                             <span className="text-muted drog:text-on-accent">remis</span>
                           ) : result.finished ? (
@@ -270,7 +269,18 @@ export default function LeaguePage({ params }: { params: Promise<{ id: string }>
                           ) : (
                             ""
                           )}
+                          {s.legs.length > 0 && <ChevronRight size={14} className="text-muted drog:text-current" />}
                         </span>
+                      </>
+                    );
+                    // Rozegrane spotkanie → szczegóły; nierozegrane nie ma czego pokazać
+                    return s.legs.length > 0 ? (
+                      <Link key={fixture.id} href={`/duel/${fixture.id}`} className={rowClass}>
+                        {row}
+                      </Link>
+                    ) : (
+                      <div key={fixture.id} className={rowClass}>
+                        {row}
                       </div>
                     );
                   })}

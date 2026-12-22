@@ -427,7 +427,7 @@ export default function DuelPage() {
               <p className="text-xs font-bold text-muted uppercase tracking-widest mb-1">Pojedynki 1 na 1</p>
               {duelSummaries.slice(0, 10).map((s) => (
                 <div key={s.duelId} className="glass rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
-                  <div className="min-w-0 flex-1">
+                  <Link href={`/duel/${s.duelId}`} className="min-w-0 flex-1">
                     <p className="font-mono font-bold text-sm truncate">
                       <span className={s.winnerId === s.p1Id ? "text-accent-ink" : ""}>{s.p1Name}</span>
                       {" — "}
@@ -435,9 +435,9 @@ export default function DuelPage() {
                     </p>
                     <p className="text-xs text-muted">
                       do {s.target} wygranych ·{" "}
-                      {new Date(s.lastActivity).toLocaleDateString("pl-PL", { day: "numeric", month: "short" })}
+                      {new Date(s.lastActivity).toLocaleDateString("pl-PL", { day: "numeric", month: "short" })} · szczegóły
                     </p>
-                  </div>
+                  </Link>
                   <div className="flex items-center gap-2 shrink-0">
                     {s.finished ? (
                       <span className="font-mono text-lg font-bold">

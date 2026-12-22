@@ -77,6 +77,15 @@ export function calculateDartScore(segment: number, multiplier: 1 | 2 | 3): numb
   return segment * multiplier;
 }
 
+/** Zapis lotki: T20, D16, S5, BULL, MISS */
+export function dartLabel(dart: { segment: number; multiplier: number; score: number }): string {
+  if (dart.segment === 0) return "MISS";
+  const prefix = dart.multiplier === 3 ? "T" : dart.multiplier === 2 ? "D" : "S";
+  if (dart.segment === 25 && dart.multiplier === 2) return "BULL";
+  if (dart.segment === 25) return "S25";
+  return `${prefix}${dart.segment}`;
+}
+
 export function processDartByDartTurn(
   remaining: number,
   darts: Dart[]

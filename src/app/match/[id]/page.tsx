@@ -82,6 +82,7 @@ import {
 } from "@/lib/autodarts";
 import { processDartByDartTurn } from "@/lib/dartLogic";
 import PostMatchStats from "@/components/match/PostMatchStats";
+import DuelCompare from "@/components/match/DuelCompare";
 import PlayerAvatar from "@/components/ui/PlayerAvatar";
 import type { Match, Dart, Player } from "@/types";
 import { v4 as uuidv4 } from "uuid";
@@ -179,7 +180,7 @@ export default function MatchPage({
   // Pojedynek będący spotkaniem mini-ligi → powrót do ligi zamiast listy pojedynków
   const [leagueId, setLeagueId] = useState<string | null>(null);
   // Rozstrzygnięta seria (pojedynek/turniej) — do okna podsumowania
-  const [seriesOutcome, setSeriesOutcome] = useState<{ winnerName: string | null; score: string } | null>(null);
+  const [seriesOutcome, setSeriesOutcome] = useState<{ winnerName: string | null; score: string; legs: Match[] } | null>(null);
 
   // Zapisy idą po kolei (kolejność w bazie = kolejność tur)
   const saveChain = useRef<Promise<void>>(Promise.resolve());
@@ -659,7 +660,7 @@ export default function MatchPage({
     if (!duelId) return false;
     const target = completedLeg.legsTarget ?? 1;
 
-    const allLegs = await getSeriesLegs({ duelId });
+    const allLegs = await getSeriesLegs({ duelId }, { withTurns: true });
     const result = seriesResult(allLegs, completedLeg.playerIds, target);
     if (result.finished) {
       const [a, b] = completedLeg.playerIds;
@@ -669,6 +670,7 @@ export default function MatchPage({
       setSeriesOutcome({
         winnerName: winnerIdx >= 0 ? completedLeg.playerNames[winnerIdx] : null,
         score: `${hi}:${lo}`,
+        legs: allLegs,
       });
       return false;
     }
@@ -1479,13 +1481,13 @@ export default function MatchPage({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-md px-6 overflow-y-auto py-8"
+            className="fixed inset-0 z-50 flex justify-center bg-black/70 backdrop-blur-md px-6 overflow-y-auto py-8"
           >
             <motion.div
               initial={{ scale: 0.5, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ type: "spring", stiffness: 300, damping: 25 }}
-              className="glass rounded-3xl p-6 w-full max-w-sm glow-green"
+              className="my-auto glass rounded-3xl p-6 w-full max-w-sm glow-green"
             >
               {/* Winner announcement */}
               <div className="text-center mb-4">
@@ -1530,7 +1532,19 @@ export default function MatchPage({
                     ? handleDuelRematch
                     : handleRematch
                 }
-              />
+              >
+                {seriesOutcome && (
+                  <>
+                    <DuelCompare legs={seriesOutcome.legs} />
+                    <button
+                      onClick={() => router.push(`/duel/${match.duelId}`)}
+                      className="w-full rounded-2xl p-3 bg-surface border border-border text-sm font-medium"
+                    >
+                      Legi tura po turze
+                    </button>
+                  </>
+                )}
+              </PostMatchStats>
             </motion.div>
           </motion.div>
         )}

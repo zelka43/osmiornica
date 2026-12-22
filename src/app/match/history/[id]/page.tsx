@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { ArrowLeft, Trophy, Calendar } from "lucide-react";
 import NavBar from "@/components/ui/NavBar";
 import { getMatchById } from "@/lib/store";
+import { dartLabel } from "@/lib/dartLogic";
 import PostMatchStats from "@/components/match/PostMatchStats";
 import type { Match } from "@/types";
 
@@ -35,14 +36,6 @@ function formatTime(timestamp: number): string {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-function dartLabel(dart: { segment: number; multiplier: number; score: number }): string {
-  if (dart.segment === 0) return "MISS";
-  const prefix = dart.multiplier === 3 ? "T" : dart.multiplier === 2 ? "D" : "S";
-  if (dart.segment === 25 && dart.multiplier === 2) return "BULL";
-  if (dart.segment === 25) return "S25";
-  return `${prefix}${dart.segment}`;
 }
 
 export default function MatchDetailPage({

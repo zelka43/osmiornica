@@ -33,6 +33,7 @@ src/app/
   stats/, stats/h2h/        statystyki standardowe, osiągnięcia, medale, H2H
   tournament/, tournament/[id]  drabinka pucharowa 3–8 graczy
   duel/                     pojedynki 1v1 + mini-ligi (tworzenie, tabela pojedynków)
+  duel/[id]                 szczegóły spotkania (id = duel_id): porównanie graczy, legi tura po turze
   duel/league/[id]          liga: mini-tabela, następny mecz, terminarz kolejkami
   training/*                5 trybów treningowych (checkout/single/double/triple/punkty)
   settings/page.tsx         ustawienia: wybór wyglądu (zębatka na ekranie startowym)
@@ -49,6 +50,7 @@ src/lib/
   statsCalculator.ts        statystyki, RTG, medale, osiągnięcia, tabela turniejowa
   tournament.ts             generowanie drabinki, applyLegResult, isPlayable
   duel.ts                   seriesResult (remisy, limit 2N−1 legów), grupowanie serii, tabela pojedynków
+  duelStats.ts              szczegółowe statystyki spotkania/lega, rundy do przebiegu (+ duelStats.test.ts)
   league.ts                 terminarz metodą kołową, stan spotkań, mini-tabela ligi (+ league.test.ts)
   voice.ts                  zapowiedzi głosowe (Web Speech API, pl/en)
 src/types/index.ts          Player, Match, Turn, Dart, Tournament, TournamentMatch…
@@ -98,6 +100,12 @@ Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to 
   Mecze **tylko po kolei** (`nextFixture` = pierwsze nierozstrzygnięte). Mini-tabela: punkty →
   bilans legów → bezpośrednie mecze w grupie remisujących → średnia. Ekran meczu wykrywa ligę
   (`leagueId`) i wraca do niej; w lidze brak rewanżu. Ligi są w eksporcie/imporcie `/dev`.
+- **Szczegóły spotkania** `/duel/[id]`: wejście z terminarza ligi, listy 1 na 1 i okna końca serii.
+  `DuelCompare` (wspólny dla ekranu i okna) dostaje legi z rzutami — jeden leg albo całą serię;
+  średnie zawsze z sumy punktów i lotek. Działa wstecz dla wszystkich pojedynków, bez migracji.
+- **Cel: pojedynki i ligi głównym trybem** (propozycja z 22.12.2026). Etap 1 szczegóły spotkań — zrobiony.
+  Dalej, do potwierdzenia: 2) nowy Start, menu i lista meczów, 3) statystyki/H2H/karty z pojedynków, 4) stary tryb
+  pod „Klasyczne”. Wyników ranked nie mieszamy z pojedynkami.
 
 ## Autodarts (kamerki)
 
@@ -131,7 +139,7 @@ Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to 
   w `store.ts`. Nowa kolumna = aktualizacja mapowania ORAZ `MATCH_LIST_COLUMNS`.
 - **Lekkie zapytania**: listy (dashboard, historia) używają
   `getMatches({ withTurns: false })` — bez ciężkiego JSONB `turns`. Legi jednej serii:
-  `getSeriesLegs({ tournamentId } | { duelId })`. Staty/karty: `getRankedCompletedMatches()`
+  `getSeriesLegs({ tournamentId } | { duelId })` (z rzutami: `{ withTurns: true }`). Staty/karty: `getRankedCompletedMatches()`
   (matchCache — dociąga tylko nowe/zmienione mecze po odcisku completed_at+scores).
   `getMatches` pobiera stronami po 1000 (limit PostgREST).
 - **Błędy nie są połykane**: mutacje zwracają `boolean`/`null`; krytyczne miejsca

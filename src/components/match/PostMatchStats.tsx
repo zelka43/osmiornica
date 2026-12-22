@@ -12,6 +12,7 @@ interface PostMatchStatsProps {
   allPlayerIds?: string[];
   onClose?: () => void;
   onRematch?: () => void;
+  children?: React.ReactNode; // zastępuje karty graczy (np. porównanie z całej serii)
 }
 
 const item = {
@@ -19,7 +20,7 @@ const item = {
   show: { opacity: 1, y: 0, transition: { duration: 0.3 } },
 };
 
-export default function PostMatchStats({ match, allPlayerIds, onClose, onRematch }: PostMatchStatsProps) {
+export default function PostMatchStats({ match, allPlayerIds, onClose, onRematch, children }: PostMatchStatsProps) {
   const playerStats = useMemo(() => {
     return match.playerIds.map((playerId, idx) => {
       const state = match.scores[playerId];
@@ -72,12 +73,12 @@ export default function PostMatchStats({ match, allPlayerIds, onClose, onRematch
     >
       {/* Header */}
       <motion.div variants={item} className="text-center">
-        <h3 className="text-lg font-bold text-foreground mb-1">Statystyki meczu</h3>
+        <h3 className="text-lg font-bold text-foreground mb-1">{children ? "Statystyki spotkania" : "Statystyki meczu"}</h3>
         <p className="text-xs text-muted">{match.gameMode} · {match.playerNames.join(" vs ")}</p>
       </motion.div>
 
       {/* Player Cards */}
-      {playerStats.map((ps) => {
+      {children ?? playerStats.map((ps) => {
         if (!ps) return null;
         return (
           <motion.div

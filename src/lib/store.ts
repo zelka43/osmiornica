@@ -102,15 +102,16 @@ export async function getMatches(
   return (rows ?? []).map(mapMatch);
 }
 
-/** Legi jednego turnieju lub jednej serii pojedynku (bez historii rzutów). */
+/** Legi jednego turnieju lub jednej serii pojedynku (domyślnie bez historii rzutów). */
 export async function getSeriesLegs(
-  by: { tournamentId: string } | { duelId: string }
+  by: { tournamentId: string } | { duelId: string },
+  options?: { withTurns?: boolean }
 ): Promise<Match[]> {
   const [column, value] =
     "tournamentId" in by ? ["tournament_id", by.tournamentId] : ["duel_id", by.duelId];
   const { data, error } = await supabase
     .from("matches")
-    .select(MATCH_LIST_COLUMNS)
+    .select(options?.withTurns ? "*" : MATCH_LIST_COLUMNS)
     .eq(column, value)
     .order("created_at", { ascending: true });
   if (error) {
