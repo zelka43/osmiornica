@@ -1,7 +1,11 @@
-import type { PlayerStats, PlayerMatchState, Match, Player, Tournament } from "@/types";
+import type { PlayerStats, PlayerMatchState, Match, MatchType, Player, Tournament } from "@/types";
+
+function ofType(matches: Match[], type: MatchType): Match[] {
+  return matches.filter((m) => (m.matchType ?? "ranked") === type);
+}
 
 function rankOnly(matches: Match[]): Match[] {
-  return matches.filter((m) => (m.matchType ?? "ranked") === "ranked");
+  return ofType(matches, "ranked");
 }
 
 // ─── Tabela turniejowa (osobny, zamknięty tryb) ───
@@ -307,9 +311,9 @@ export function compareTiebreak(a: TieStats, b: TieStats): number {
 // ─── Advanced per-player stats (computed from full match history) ───
 
 /** T20 + T19 throws counted from darts array (detailed mode only) */
-export function computeT20T19Count(matches: Match[], playerId: string): number {
+export function computeT20T19Count(matches: Match[], playerId: string, type: MatchType = "ranked"): number {
   let count = 0;
-  for (const m of rankOnly(matches)) {
+  for (const m of ofType(matches, type)) {
     if (m.status !== "completed") continue;
     for (const t of m.turns) {
       if (t.playerId !== playerId || t.darts.length === 0) continue;
@@ -322,9 +326,9 @@ export function computeT20T19Count(matches: Match[], playerId: string): number {
 }
 
 /** Most frequently hit finishing double (detailed mode only). Returns e.g. "D16", "Bull" or null */
-export function computeFavoriteDouble(matches: Match[], playerId: string): string | null {
+export function computeFavoriteDouble(matches: Match[], playerId: string, type: MatchType = "ranked"): string | null {
   const freq: Record<string, number> = {};
-  for (const m of rankOnly(matches)) {
+  for (const m of ofType(matches, type)) {
     if (m.status !== "completed") continue;
     for (const t of m.turns) {
       if (t.playerId !== playerId || t.darts.length === 0 || !t.isCheckout) continue;
@@ -343,11 +347,12 @@ export function computeFavoriteDouble(matches: Match[], playerId: string): strin
 /** Highest checkout value + how many times achieved */
 export function computeHighestCheckout(
   matches: Match[],
-  playerId: string
+  playerId: string,
+  type: MatchType = "ranked"
 ): { value: number; count: number } {
   let highest = 0;
   let count = 0;
-  for (const m of rankOnly(matches)) {
+  for (const m of ofType(matches, type)) {
     if (m.status !== "completed" || m.winnerId !== playerId) continue;
     const checkoutTurn = m.turns.find((t) => t.playerId === playerId && t.isCheckout);
     if (!checkoutTurn) continue;
@@ -388,9 +393,9 @@ export function computeAvgFirst9Avg(matches: Match[], playerId: string): number 
 }
 
 /** Best first-9 average (first 3 turns) across all matches */
-export function computeBestFirst9Avg(matches: Match[], playerId: string): number {
+export function computeBestFirst9Avg(matches: Match[], playerId: string, type: MatchType = "ranked"): number {
   let best = 0;
-  for (const m of rankOnly(matches)) {
+  for (const m of ofType(matches, type)) {
     if (m.status !== "completed") continue;
     const playerTurns = m.turns.filter((t) => t.playerId === playerId).slice(0, 3);
     if (playerTurns.length === 0) continue;
@@ -517,9 +522,9 @@ export interface AchievementEntry {
 }
 
 /** Liczba tur gdzie turnTotal === 26 (nie bust) */
-export function computeMost26Count(matches: Match[], playerId: string): number {
+export function computeMost26Count(matches: Match[], playerId: string, type: MatchType = "ranked"): number {
   let count = 0;
-  for (const m of rankOnly(matches)) {
+  for (const m of ofType(matches, type)) {
     if (m.status !== "completed") continue;
     for (const t of m.turns) {
       if (t.playerId === playerId && t.turnTotal === 26 && !t.isBust) count++;
@@ -528,18 +533,19 @@ export function computeMost26Count(matches: Match[], playerId: string): number {
   return count;
 }
 
+/** Zestawienie jednego osiągnięcia; lider dopiero od progu. */
+export function makeEntry(values: { playerId: string; value: number }[], minThreshold = 1): AchievementEntry {
+  const sorted = [...values].sort((a, b) => b.value - a.value);
+  const top = sorted[0]?.value ?? 0;
+  const leaderId = top >= minThreshold ? (sorted[0]?.playerId ?? null) : null;
+  return { leaderId, value: top, allRanked: sorted };
+}
+
 /** Compute all-time achievement leaders */
 export function computeAchievementLeaders(
   matches: Match[],
   players: Player[]
 ): Record<AchievementKey, AchievementEntry> {
-  function makeEntry(values: { playerId: string; value: number }[], minThreshold = 1): AchievementEntry {
-    const sorted = [...values].sort((a, b) => b.value - a.value);
-    const top = sorted[0]?.value ?? 0;
-    const leaderId = top >= minThreshold ? (sorted[0]?.playerId ?? null) : null;
-    return { leaderId, value: top, allRanked: sorted };
-  }
-
   const mostMatches = players.map((p) => ({ playerId: p.id, value: p.stats.matchesPlayed }));
   const mostWins = players.map((p) => ({ playerId: p.id, value: p.stats.matchesWon }));
   const mostTonPlus = players.map((p) => ({ playerId: p.id, value: p.stats.tonPlus + p.stats.oneEighties }));

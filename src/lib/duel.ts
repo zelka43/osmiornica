@@ -48,6 +48,7 @@ export interface DuelSummary {
   finished: boolean;
   isDraw: boolean;
   lastActivity: number;
+  legs: Match[]; // od najstarszego
 }
 
 /** Grupuje legi pojedynków (matchType "duel") w serie wg duel_id. */
@@ -88,14 +89,20 @@ export function groupDuels(duelLegs: Match[]): DuelSummary[] {
       finished: result.finished,
       isDraw: result.isDraw,
       lastActivity: Math.max(...legs.map((l) => l.completedAt ?? l.createdAt)),
+      legs,
     });
   }
   return out.sort((a, b) => b.lastActivity - a.lastActivity);
 }
 
+/** Od tylu rozegranych spotkań gracz dostaje miejsce w tabeli ogólnej. */
+export const MIN_DUELS = 10;
+
 export interface DuelTableRow {
   playerId: string;
+  ranked: boolean; // ma dość spotkań na miejsce w tabeli
   points: number; // 3 za wygraną, 1 za remis
+  pointsPerMatch: number;
   duelsWon: number;
   duelsDrawn: number;
   duelsPlayed: number;
@@ -106,10 +113,14 @@ export interface DuelTableRow {
   tie: TieStats;
 }
 
-/** Agregaty z wszystkich pojedynków (osobny zamknięty tryb). */
+/**
+ * Agregaty z wszystkich pojedynków (osobny zamknięty tryb). Kolejność: gracze z minimum spotkań,
+ * punkty na mecz → bilans legów → `compareTiebreak`; pozostali tak samo, ale pod nimi.
+ */
 export function computeDuelTable(
   players: Player[],
-  matches: Match[]
+  matches: Match[],
+  minDuels = MIN_DUELS
 ): DuelTableRow[] {
   const duelLegs = matches.filter((m) => m.matchType === "duel");
   const summaries = groupDuels(duelLegs);
@@ -186,7 +197,9 @@ export function computeDuelTable(
   return [...acc.entries()]
     .map(([playerId, a]): DuelTableRow => ({
       playerId,
+      ranked: a.duelsPlayed >= minDuels,
       points: a.duelsWon * 3 + a.duelsDrawn,
+      pointsPerMatch: a.duelsPlayed > 0 ? (a.duelsWon * 3 + a.duelsDrawn) / a.duelsPlayed : 0,
       duelsWon: a.duelsWon,
       duelsDrawn: a.duelsDrawn,
       duelsPlayed: a.duelsPlayed,
@@ -206,7 +219,8 @@ export function computeDuelTable(
     }))
     .sort(
       (x, y) =>
-        y.points - x.points ||
+        Number(y.ranked) - Number(x.ranked) ||
+        y.pointsPerMatch - x.pointsPerMatch ||
         (y.legsWon - y.legsLost) - (x.legsWon - x.legsLost) ||
         compareTiebreak(x.tie, y.tie)
     );

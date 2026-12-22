@@ -121,17 +121,17 @@ export async function getSeriesLegs(
   return (data ?? []).map(mapMatch);
 }
 
-/** Lekka lista ukończonych meczów rankingowych: id + odcisk do walidacji cache. */
-export async function getRankedCompletedFingerprints(): Promise<
-  { id: string; fingerprint: string }[] | null
-> {
-  const rows = await fetchAllPages("getRankedCompletedFingerprints", (from, to) =>
+/** Lekka lista ukończonych meczów (legów) jednego trybu: id + odcisk do walidacji cache. */
+export async function getCompletedFingerprints(
+  type: "ranked" | "duel"
+): Promise<{ id: string; fingerprint: string }[] | null> {
+  const rows = await fetchAllPages("getCompletedFingerprints", (from, to) =>
     supabase
       .from("matches")
       .select("id, completed_at, scores")
       .eq("status", "completed")
       // Stare wiersze mogą mieć match_type = null — traktujemy je jak ranked
-      .or("match_type.eq.ranked,match_type.is.null")
+      .or(type === "ranked" ? "match_type.eq.ranked,match_type.is.null" : "match_type.eq.duel")
       .order("created_at", { ascending: false })
       .order("id")
       .range(from, to)

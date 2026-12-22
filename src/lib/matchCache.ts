@@ -1,12 +1,17 @@
 import type { Match } from "@/types";
-import { getRankedCompletedFingerprints, getMatchesByIds } from "./store";
+import { getCompletedFingerprints, getMatchesByIds } from "./store";
 
-// Cache ukończonych meczów rankingowych (z rzutami) w IndexedDB.
+// Cache ukończonych meczów (z rzutami) w IndexedDB, osobna baza dla każdego trybu.
 // Pełne dane to kilka MB, a ukończone mecze prawie się nie zmieniają — co wejście
 // pobieramy tylko lekką listę odcisków (id + completed_at + scores) i dociągamy
 // mecze nowe lub zmienione (np. po przeliczeniu doubli w /dev).
 
-const DB_NAME = "osmiornica-cache";
+type CachedType = "ranked" | "duel";
+
+const DB_NAME: Record<CachedType, string> = {
+  ranked: "osmiornica-cache",
+  duel: "osmiornica-cache-duel",
+};
 const STORE = "rankedMatches";
 
 interface Entry {
@@ -15,9 +20,9 @@ interface Entry {
   match: Match;
 }
 
-function openDb(): Promise<IDBDatabase> {
+function openDb(type: CachedType): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME[type], 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: "id" });
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -44,14 +49,19 @@ function writeChanges(db: IDBDatabase, put: Entry[], remove: string[]): Promise<
 }
 
 /** Ukończone mecze rankingowe z pełną historią rzutów, od najnowszych. */
-export async function getRankedCompletedMatches(): Promise<Match[]> {
-  const list = await getRankedCompletedFingerprints();
+export const getRankedCompletedMatches = () => getCompletedMatches("ranked");
+
+/** Ukończone legi pojedynków i lig z pełną historią rzutów, od najnowszych. */
+export const getCompletedDuelLegs = () => getCompletedMatches("duel");
+
+async function getCompletedMatches(type: CachedType): Promise<Match[]> {
+  const list = await getCompletedFingerprints(type);
   if (!list) return [];
 
   let db: IDBDatabase | null = null;
   let cached = new Map<string, Entry>();
   try {
-    db = await openDb();
+    db = await openDb(type);
     cached = new Map((await readAll(db)).map((e) => [e.id, e]));
   } catch {
     // Brak IndexedDB (np. tryb prywatny) — pobieramy wszystko bez cache

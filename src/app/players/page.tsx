@@ -1,76 +1,29 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  Settings,
-  Trophy,
-  Target,
-  Zap,
-  TrendingUp,
-  Award,
-  Flame,
-  X,
-  Crown,
-  Star,
-  Hash,
-  Crosshair,
-  CalendarDays,
-  CalendarCheck2,
-} from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Settings, Target } from "lucide-react";
 import NavBar from "@/components/ui/NavBar";
 import PlayerAvatar from "@/components/ui/PlayerAvatar";
 import DartboardHeatmap from "@/components/ui/DartboardHeatmap";
-import { getPlayers, getAppSetting } from "@/lib/store";
-import { getRankedCompletedMatches } from "@/lib/matchCache";
+import PeriodTitles from "@/components/players/PeriodTitles";
+import Achievements from "@/components/players/Achievements";
+import StatTile from "@/components/players/StatTile";
+import { getPlayers } from "@/lib/store";
+import { getCompletedDuelLegs } from "@/lib/matchCache";
+import { computeDuelTable, groupDuels } from "@/lib/duel";
 import {
-  calculateThreeDartAvg,
-  calculateCheckoutPercentage,
-  computeT20T19Count,
-  computeFavoriteDouble,
-  computeHighestCheckout,
-  computeWinStreak,
-  computeAvgFirst9Avg,
-  computePeriodTitles,
-  computeAchievementLeaders,
-  compareTiebreak,
-  type AchievementKey,
-  type AchievementEntry,
-} from "@/lib/statsCalculator";
-import type { Player, Match } from "@/types";
+  bestDuelAvg,
+  computeDuelAchievements,
+  computeDuelTitles,
+  duelRivals,
+  duelWinStreak,
+  type Record3,
+} from "@/lib/duelCards";
+import { computeDuelPlayerStats, dartsLabel } from "@/lib/duelStats";
+import { computeFavoriteDouble, computeHighestCheckout, computeT20T19Count } from "@/lib/statsCalculator";
+import type { Match, Player } from "@/types";
 import { PLAYER_COLORS } from "@/types";
-
-const container = {
-  hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { staggerChildren: 0.07, delayChildren: 0.05 } },
-};
-const item = {
-  hidden: { opacity: 0, y: 18 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: "easeOut" as const } },
-};
-
-type RankingMode = "winpct" | "points" | "rating";
-
-function computeRatingValue(player: Player, matches: Match[], mode: RankingMode): number {
-  const s = player.stats;
-  if (s.matchesPlayed === 0) return 0;
-  const winPct = s.matchesWon / s.matchesPlayed;
-  if (mode === "winpct") return winPct;
-  const completed = matches.filter(
-    (m) => m.status === "completed" && (m.matchType ?? "ranked") === "ranked" && m.playerIds.includes(player.id)
-  );
-  if (mode === "points") {
-    const defeated = completed
-      .filter((m) => m.winnerId === player.id)
-      .reduce((sum, m) => sum + m.playerIds.length - 1, 0);
-    return defeated * winPct;
-  }
-  // rating: W/E[W]
-  const wins = completed.filter((m) => m.winnerId === player.id).length;
-  const expected = completed.reduce((sum, m) => sum + 1 / m.playerIds.length, 0);
-  return expected > 0 ? wins / expected : 0;
-}
 
 const RING_BY_RANK: Record<number, string> = {
   1: "ring-4 ring-yellow-400",
@@ -78,162 +31,59 @@ const RING_BY_RANK: Record<number, string> = {
   3: "ring-4 ring-amber-600",
 };
 
-const ACHIEVEMENT_META: Record<AchievementKey, { label: string; icon: React.ElementType; color: string; unit?: string }> = {
-  mostMatches:     { label: "Najwięcej meczów",    icon: Target,    color: "text-info-ink",   unit: "" },
-  mostWins:        { label: "Najwięcej zwycięstw",  icon: Trophy,    color: "text-accent-ink",  unit: "" },
-  mostTonPlus:     { label: "Najwięcej 100+",       icon: Zap,       color: "text-warn-ink", unit: "" },
-  most180s:        { label: "Najwięcej 180",        icon: Star,      color: "text-warn-ink", unit: "" },
-  mostT20T19:      { label: "Najwięcej T20/T19",    icon: Flame,     color: "text-danger-ink",    unit: "" },
-  longestStreak:   { label: "Najdłuższa seria",     icon: Crown,     color: "text-extra-ink", unit: "" },
-  bestFirst9:      { label: "Najlepszy First 9",    icon: TrendingUp, color: "text-info-ink",  unit: "" },
-  bestAvg:         { label: "Najlepsza średnia",    icon: BarChart,  color: "text-accent-ink",  unit: "" },
-  bestCheckoutPct:   { label: "Najlepszy CO%",        icon: Award,          color: "text-extra-ink", unit: "%" },
-  most26s:           { label: "Najwięcej 26",         icon: Hash,           color: "text-info-ink",   unit: "" },
-  highestCheckout:   { label: "Najwyższy checkout",   icon: Crosshair,      color: "text-danger-ink",    unit: "" },
-  mostMonthlyTitles: { label: "Gracz miesiąca",       icon: CalendarDays,   color: "text-warn-ink", unit: "" },
-  mostWeeklyTitles:  { label: "Gracz tygodnia",       icon: CalendarCheck2, color: "text-accent-ink",  unit: "" },
-};
-
-// Placeholder component used in ACHIEVEMENT_META (replaced below)
-function BarChart(props: React.SVGProps<SVGSVGElement> & { size?: number }) {
-  const s = props.size ?? 24;
-  return (
-    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" {...props}>
-      <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
-    </svg>
-  );
-}
-
-interface ModalData {
-  key: AchievementKey;
-  entry: AchievementEntry;
-  players: Player[];
-}
+const recordText = (r: Record3) => `${r.won}-${r.drawn}-${r.lost}`;
 
 export default function PlayersPage() {
-  const router = useRouter();
   const [players, setPlayers] = useState<Player[]>([]);
-  const [matches, setMatches] = useState<Match[]>([]);
+  const [legs, setLegs] = useState<Match[]>([]);
   const [mounted, setMounted] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [rankingMode, setRankingMode] = useState<RankingMode>("rating");
-  const [modal, setModal] = useState<ModalData | null>(null);
-  const [openTrophyPanel, setOpenTrophyPanel] = useState<"weekly" | "monthly" | "yearly" | null>(null);
 
   useEffect(() => {
     async function load() {
-      const [p, m, mode] = await Promise.all([getPlayers(), getRankedCompletedMatches(), getAppSetting("ranking_mode")]);
+      const [p, l] = await Promise.all([getPlayers(), getCompletedDuelLegs()]);
       setPlayers(p);
-      setMatches(m);
-      if (mode === "points" || mode === "winpct" || mode === "rating") setRankingMode(mode);
-      if (p.length > 0) setSelectedId(p[0].id);
+      setLegs(l);
+      setSelectedId(p[0]?.id ?? null);
       setMounted(true);
     }
     load();
   }, []);
 
-  // Rank players by current ranking mode
-  const rankedPlayers = useMemo(
-    () =>
-      [...players]
-        .filter((p) => p.stats.matchesPlayed > 0)
-        .sort((a, b) => {
-          const primary = computeRatingValue(b, matches, rankingMode) - computeRatingValue(a, matches, rankingMode);
-          if (primary !== 0) return primary;
-          return compareTiebreak(a.stats, b.stats);
-        })
-        .concat(players.filter((p) => p.stats.matchesPlayed === 0)),
-    [players, matches, rankingMode]
-  );
+  const duels = useMemo(() => groupDuels(legs), [legs]);
+  const table = useMemo(() => computeDuelTable(players, legs), [players, legs]);
+  const titles = useMemo(() => computeDuelTitles(players, duels), [players, duels]);
+  const achievements = useMemo(() => computeDuelAchievements(players, legs, titles), [players, legs, titles]);
 
-  const rankMap = useMemo(() => {
-    const map: Record<string, number> = {};
-    rankedPlayers.forEach((p, i) => { map[p.id] = i + 1; });
-    return map;
-  }, [rankedPlayers]);
+  const placeOf = (id: string) => table.filter((r) => r.ranked).findIndex((r) => r.playerId === id) + 1;
 
-  // Ring always based on all-time win% — independent of current rankingMode
-  const allTimeRingMap = useMemo(() => {
-    const sorted = [...players]
-      .filter((p) => p.stats.matchesPlayed > 0)
-      .sort((a, b) => {
-        const wpA = a.stats.matchesWon / a.stats.matchesPlayed;
-        const wpB = b.stats.matchesWon / b.stats.matchesPlayed;
-        if (wpB !== wpA) return wpB - wpA;
-        return compareTiebreak(a.stats, b.stats);
-      });
-    const map: Record<string, number> = {};
-    sorted.forEach((p, i) => { map[p.id] = i + 1; });
-    return map;
-  }, [players]);
-
-  const selected = players.find((p) => p.id === selectedId) ?? null;
-  const completedMatches = useMemo(() => matches.filter((m) => m.status === "completed" && (m.matchType ?? "ranked") === "ranked"), [matches]);
-
-  // Per-player advanced stats (memoised)
-  const advancedStats = useMemo(() => {
-    if (!selected) return null;
-    const id = selected.id;
-    const t20t19 = computeT20T19Count(completedMatches, id);
-    const hasDetailedData = completedMatches.some(
-      (m) => m.playerIds.includes(id) && m.turns.some((t) => t.playerId === id && t.darts.length > 0)
-    );
+  const card = useMemo(() => {
+    const row = table.find((r) => r.playerId === selectedId);
+    if (!row) return null;
+    const id = row.playerId;
+    const own = legs.filter((m) => m.playerIds.includes(id));
+    const rivals = [...duelRivals(duels, id)].map(([rivalId, record]) => ({ rivalId, record }));
     return {
-      t20t19: hasDetailedData ? t20t19 : null,
-      favoriteDouble: computeFavoriteDouble(completedMatches, id),
-      highestCheckout: computeHighestCheckout(completedMatches, id),
-      winStreak: computeWinStreak(completedMatches, id),
-      avgFirst9: computeAvgFirst9Avg(completedMatches, id),
+      row,
+      stats: computeDuelPlayerStats(own, id),
+      checkout: computeHighestCheckout(own, id, "duel"),
+      favoriteDouble: computeFavoriteDouble(own, id, "duel"),
+      t20t19: own.some((m) => m.turns.some((t) => t.playerId === id && t.darts.length > 0))
+        ? computeT20T19Count(own, id, "duel")
+        : null,
+      streak: duelWinStreak(duels, id),
+      bestAvg: bestDuelAvg(duels, id),
+      nemesis: rivals.filter((r) => r.record.lost > 0).sort((a, b) => b.record.lost - a.record.lost)[0],
+      victim: rivals.filter((r) => r.record.won > 0).sort((a, b) => b.record.won - a.record.won)[0],
     };
-  }, [selected, completedMatches]);
-
-  const periodTitles = useMemo(() => {
-    if (!selected) return null;
-    return computePeriodTitles(completedMatches, selected.id, players.map((p) => p.id));
-  }, [selected, completedMatches, players]);
-
-  const achievementLeaders = useMemo(
-    () => computeAchievementLeaders(completedMatches, players),
-    [completedMatches, players]
-  );
-
-  const nemesisOfiara = useMemo(() => {
-    if (!selected) return null;
-    const id = selected.id;
-    // Compute head-to-head directly from match history (more reliable than h2h_records table)
-    const h2h: Record<string, { myWins: number; oppWins: number }> = {};
-    for (const match of completedMatches) {
-      if (!match.playerIds.includes(id) || !match.winnerId) continue;
-      if (match.winnerId === id) {
-        // Player won — count win against each other participant
-        for (const oppId of match.playerIds) {
-          if (oppId === id) continue;
-          if (!h2h[oppId]) h2h[oppId] = { myWins: 0, oppWins: 0 };
-          h2h[oppId].myWins++;
-        }
-      } else {
-        // Player lost — count loss to the winner
-        const oppId = match.winnerId;
-        if (!h2h[oppId]) h2h[oppId] = { myWins: 0, oppWins: 0 };
-        h2h[oppId].oppWins++;
-      }
-    }
-    const entries = Object.entries(h2h).map(([oppId, s]) => ({ oppId, ...s }));
-    if (entries.length === 0) return null;
-    const nemesis = [...entries].sort((a, b) => b.oppWins - a.oppWins)[0];
-    const ofiara  = [...entries].sort((a, b) => b.myWins  - a.myWins )[0];
-    return {
-      nemesis: { ...nemesis, player: players.find((p) => p.id === nemesis.oppId) ?? null },
-      ofiara:  { ...ofiara,  player: players.find((p) => p.id === ofiara.oppId)  ?? null },
-    };
-  }, [selected, completedMatches, players]);
+  }, [table, legs, duels, selectedId]);
 
   if (!mounted) {
     return (
       <div className="flex flex-col min-h-[100dvh]">
         <main className="flex-1 px-4 pt-6 pb-24">
           <div className="max-w-lg mx-auto space-y-4">
-            <div className="skeleton h-8 w-40 mx-auto" />
+            <div className="skeleton h-8 w-40" />
             <div className="skeleton h-28 w-full rounded-2xl" />
             <div className="skeleton h-48 w-full rounded-2xl" />
           </div>
@@ -243,383 +93,160 @@ export default function PlayersPage() {
     );
   }
 
-  if (players.length === 0) {
+  const selected = players.find((p) => p.id === selectedId);
+  if (!selected) {
     return (
       <div className="flex flex-col min-h-[100dvh]">
         <main className="flex-1 flex flex-col items-center justify-center px-4 pb-24">
           <Target size={40} className="text-muted mb-3 opacity-50" />
-          <p className="text-muted text-sm text-center">Brak graczy.<br />Dodaj graczy w ustawieniach.</p>
-          <button
-            onClick={() => router.push("/players/manage")}
-            className="mt-4 px-4 py-2 rounded-xl bg-accent/10 text-accent-ink text-sm font-medium"
-          >
-            Zarządzaj graczami
-          </button>
+          <p className="text-muted text-sm">Brak graczy.</p>
+          <Link href="/players/manage" className="mt-4 px-4 py-3 rounded-xl bg-accent/10 text-accent-ink text-sm font-medium">
+            Dodaj graczy
+          </Link>
         </main>
         <NavBar />
       </div>
     );
   }
 
-  const colorIndex = selected ? players.findIndex((p) => p.id === selected.id) % PLAYER_COLORS.length : 0;
-  const rank = selected ? (rankMap[selected.id] ?? null) : null;
-  const allTimeRing = selected ? (allTimeRingMap[selected.id] ?? null) : null;
-  const ringClass = allTimeRing && allTimeRing <= 3 ? RING_BY_RANK[allTimeRing] : "";
-  const avg = selected
-    ? calculateThreeDartAvg(selected.stats.totalPointsScored, selected.stats.totalDartsThrown)
-    : 0;
-  const coPct = selected
-    ? calculateCheckoutPercentage(selected.stats.doublesHit, selected.stats.doublesAttempted)
-    : 0;
+  const place = placeOf(selected.id);
+  const nameOf = (id: string) =>
+    players.find((p) => p.id === id)?.displayName ??
+    duels.map((d) => (d.p1Id === id ? d.p1Name : d.p2Id === id ? d.p2Name : null)).find(Boolean) ??
+    "?";
 
   return (
     <div className="flex flex-col min-h-[100dvh]">
       <main className="flex-1 overflow-y-auto px-4 pt-6 pb-24">
-        <motion.div variants={container} initial="hidden" animate="show" className="max-w-lg mx-auto space-y-5">
-
-          {/* Header */}
-          <motion.div variants={item} className="flex items-center justify-between pt-2">
-            <h1 className="text-xl font-bold text-foreground">Karty graczy</h1>
-            <button
-              onClick={() => router.push("/players/manage")}
-              className="w-9 h-9 rounded-xl glass flex items-center justify-center"
+        <div className="max-w-lg mx-auto space-y-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-xl font-bold">Karty graczy</h1>
+              <p className="text-sm text-muted">Pojedynki i ligi</p>
+            </div>
+            <Link
+              href="/players/manage"
+              aria-label="Zarządzaj graczami"
+              className="w-11 h-11 rounded-xl glass flex items-center justify-center"
             >
-              <Settings size={16} className="text-muted" />
-            </button>
-          </motion.div>
+              <Settings size={18} className="text-muted" />
+            </Link>
+          </div>
 
-          {/* Player selector + avatar */}
-          <motion.div variants={item} className="flex flex-col items-center gap-3">
-            {/* Big avatar */}
-            {selected && (
-              <div className={`rounded-full ${ringClass}`}>
-                <PlayerAvatar
-                  avatarUrl={selected.avatarUrl}
-                  displayName={selected.displayName}
-                  colorIndex={colorIndex}
-                  size="xl"
-                />
-              </div>
-            )}
-
-            {/* Rank badge */}
-            {allTimeRing && (
-              <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                allTimeRing === 1 ? "bg-yellow-400/15 text-yellow-400 drog:text-amber-700" :
-                allTimeRing === 2 ? "bg-gray-300/15 text-gray-300 drog:text-gray-600" :
-                allTimeRing === 3 ? "bg-amber-600/15 text-amber-500 drog:text-amber-700" :
-                "bg-surface text-muted"
-              }`}>
-                #{allTimeRing} all-time
-              </span>
-            )}
-
-            {/* Dropdown */}
+          <div className="flex flex-col items-center gap-3">
+            <div className={`rounded-full ${RING_BY_RANK[place] ?? ""}`}>
+              <PlayerAvatar
+                avatarUrl={selected.avatarUrl}
+                displayName={selected.displayName}
+                colorIndex={players.indexOf(selected) % PLAYER_COLORS.length}
+                size="xl"
+              />
+            </div>
+            {place > 0 && <span className="text-sm font-semibold text-muted">{place}. miejsce w tabeli</span>}
             <div className="relative w-full max-w-xs">
               <select
-                value={selectedId ?? ""}
+                aria-label="Gracz"
+                value={selected.id}
                 onChange={(e) => setSelectedId(e.target.value)}
                 className="w-full appearance-none bg-surface border border-foreground/10 rounded-xl px-4 py-3 pr-8 text-sm text-foreground focus:outline-none focus:border-accent-ink/30"
               >
-                {players.map((p) => {
-                  const r = allTimeRingMap[p.id];
-                  const medal = r === 1 ? "🥇 " : r === 2 ? "🥈 " : r === 3 ? "🥉 " : "";
-                  return (
-                    <option key={p.id} value={p.id}>
-                      {medal}{p.displayName}
-                    </option>
-                  );
-                })}
+                {players.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {{ 1: "🥇 ", 2: "🥈 ", 3: "🥉 " }[placeOf(p.id)] ?? ""}
+                    {p.displayName}
+                  </option>
+                ))}
               </select>
               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted text-xs">▼</span>
             </div>
-          </motion.div>
+          </div>
 
-          {/* ── SECTION 1+2: Stats ── */}
-          {selected && (
-            <motion.div variants={item} className="glass rounded-2xl p-4 space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <StatTile label="Mecze" value={selected.stats.matchesPlayed} />
-                <StatTile label="Zwycięstwa" value={selected.stats.matchesWon} highlight />
-                <StatTile label="Średnia" value={avg.toFixed(1)} />
-                <StatTile label="CO%" value={coPct > 0 ? `${coPct.toFixed(1)}%` : "—"} />
-                <StatTile label="100+" value={selected.stats.tonPlus + selected.stats.oneEighties} />
-                <StatTile label="180" value={selected.stats.oneEighties} />
-                <StatTile
-                  label="T20+T19"
-                  value={advancedStats?.t20t19 !== null && advancedStats?.t20t19 !== undefined ? advancedStats.t20t19 : "—"}
-                />
-                <StatTile
-                  label="Rekord CO"
-                  value={
-                    advancedStats && advancedStats.highestCheckout.value > 0
-                      ? `${advancedStats.highestCheckout.value}${advancedStats.highestCheckout.count > 1 ? ` (×${advancedStats.highestCheckout.count})` : ""}`
-                      : "—"
-                  }
-                />
-                <StatTile
-                  label="Ulubiony D"
-                  value={advancedStats?.favoriteDouble ?? "—"}
-                />
-                <StatTile
-                  label="Najl. seria"
-                  value={advancedStats?.winStreak ?? "—"}
-                />
-                <StatTile
-                  label="First 9 avg"
-                  value={advancedStats && advancedStats.avgFirst9 > 0 ? advancedStats.avgFirst9.toFixed(1) : "—"}
-                />
-                <StatTile
-                  label="Najl. śr."
-                  value={selected.stats.bestThreeDartAvg > 0 ? selected.stats.bestThreeDartAvg.toFixed(1) : "—"}
-                />
-              </div>
-            </motion.div>
-          )}
-
-          {/* ── SECTION: Heatmapa rzutów ── */}
-          {selected && (
-            <motion.div variants={item} className="glass rounded-2xl p-4">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted mb-3">Heatmapa rzutów</p>
-              <DartboardHeatmap matches={completedMatches} playerId={selected.id} />
-            </motion.div>
-          )}
-
-          {/* ── SECTION: Nemesis / Ofiara ── */}
-          {selected && nemesisOfiara && (
-            <motion.div variants={item} className="glass rounded-2xl p-4 space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted">Pojedynki</p>
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-base">💀</span>
-                    <div>
-                      <p className="text-[10px] text-muted uppercase tracking-wide">Nemesis</p>
-                      <p className="text-sm font-semibold text-foreground">{nemesisOfiara.nemesis.player?.displayName ?? "?"}</p>
-                    </div>
-                  </div>
-                  <span className="text-xs font-mono text-danger-ink">
-                    {nemesisOfiara.nemesis.myWins}W – {nemesisOfiara.nemesis.oppWins}L
-                  </span>
+          {!card ? (
+            <p className="glass rounded-2xl p-8 text-center text-sm text-muted">
+              {selected.displayName} nie ma jeszcze rozegranych pojedynków.
+            </p>
+          ) : (
+            <>
+              <section className="glass rounded-2xl p-4 space-y-2">
+                <div className="grid grid-cols-2 gap-2">
+                  <StatTile label="Mecze" value={card.row.duelsPlayed} />
+                  <StatTile
+                    label="W-R-P"
+                    value={recordText({
+                      won: card.row.duelsWon,
+                      drawn: card.row.duelsDrawn,
+                      lost: card.row.duelsPlayed - card.row.duelsWon - card.row.duelsDrawn,
+                    })}
+                    highlight
+                  />
+                  <StatTile label="Pkt na mecz" value={card.row.pointsPerMatch.toFixed(2)} />
+                  <StatTile label="Najdł. seria" value={card.streak} />
+                  <StatTile label="Średnia" value={card.row.avg.toFixed(1)} />
+                  <StatTile label="Pierwsze 9" value={card.stats.first9Avg.toFixed(1)} />
+                  <StatTile label="Najl. śr. w meczu" value={card.bestAvg > 0 ? card.bestAvg.toFixed(1) : "—"} />
+                  <StatTile
+                    label="Double"
+                    value={card.stats.doublesAttempted > 0 ? `${card.row.doublesPct.toFixed(0)}%` : "—"}
+                  />
+                  <StatTile
+                    label="Najw. zamknięcie"
+                    value={
+                      card.checkout.value > 0
+                        ? `${card.checkout.value}${card.checkout.count > 1 ? ` (×${card.checkout.count})` : ""}`
+                        : "—"
+                    }
+                  />
+                  <StatTile
+                    label="Najszybszy leg"
+                    value={card.stats.bestLegDarts === null ? "—" : dartsLabel(card.stats.bestLegDarts)}
+                  />
+                  <StatTile label="Ulubiony double" value={card.favoriteDouble ?? "—"} />
+                  <StatTile label="T20 i T19" value={card.t20t19 ?? "—"} />
                 </div>
-                <div className="border-t border-foreground/5" />
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="text-base">🎯</span>
-                    <div>
-                      <p className="text-[10px] text-muted uppercase tracking-wide">Ofiara</p>
-                      <p className="text-sm font-semibold text-foreground">{nemesisOfiara.ofiara.player?.displayName ?? "?"}</p>
-                    </div>
-                  </div>
-                  <span className="text-xs font-mono text-accent-ink">
-                    {nemesisOfiara.ofiara.myWins}W – {nemesisOfiara.ofiara.oppWins}L
-                  </span>
+                <div className="grid grid-cols-4 gap-2">
+                  <StatTile label="60+" value={card.stats.sixtyPlus} />
+                  <StatTile label="100+" value={card.stats.hundredPlus} />
+                  <StatTile label="140+" value={card.stats.oneFortyPlus} />
+                  <StatTile label="180" value={card.stats.oneEighties} />
                 </div>
-              </div>
-            </motion.div>
+              </section>
+
+              {(card.nemesis || card.victim) && (
+                <section className="glass rounded-2xl p-4 grid grid-cols-2 gap-4">
+                  {[
+                    { label: "Nemesis", rival: card.nemesis, color: "text-danger-ink" },
+                    { label: "Ofiara", rival: card.victim, color: "text-accent-ink" },
+                  ].map(({ label, rival, color }) => (
+                    <div key={label} className="min-w-0">
+                      <h2 className="text-xs text-muted">{label}</h2>
+                      <p className="text-sm font-semibold truncate">{rival ? nameOf(rival.rivalId) : "Brak"}</p>
+                      {rival && <p className={`font-mono text-sm ${color}`}>{recordText(rival.record)}</p>}
+                    </div>
+                  ))}
+                </section>
+              )}
+
+              <section className="glass rounded-2xl p-4">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-muted mb-3">Heatmapa rzutów</h2>
+                <DartboardHeatmap matches={legs} playerId={selected.id} />
+              </section>
+
+              <PeriodTitles titles={titles.get(selected.id)!} />
+              <Achievements
+                leaders={achievements}
+                players={players}
+                playerId={selected.id}
+                labels={{ mostTonPlus: "Najwięcej tur od 100", bestAvg: "Najlepsza średnia w meczu", bestFirst9: "Najlepsze pierwsze 9", bestCheckoutPct: "Najlepszy % dubli", highestCheckout: "Najwyższe zamknięcie" }}
+              />
+            </>
           )}
 
-          {/* separator */}
-          <div className="border-t border-foreground/5" />
-
-          {/* ── SECTION 3: Period trophies ── */}
-          {selected && periodTitles && (
-            <motion.div variants={item} className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted px-1">Tytuły okresowe</p>
-              <div className="grid grid-cols-3 gap-3">
-                {(
-                  [
-                    { key: "weekly"  as const, label: "Tygodnia",  medals: periodTitles.weekly  },
-                    { key: "monthly" as const, label: "Miesiąca",  medals: periodTitles.monthly },
-                    { key: "yearly"  as const, label: "Roku",      medals: periodTitles.yearly  },
-                  ]
-                ).map(({ key, label, medals }) => {
-                  const hasAny = medals.gold > 0 || medals.silver > 0 || medals.bronze > 0;
-                  const topColor = medals.gold > 0 ? "text-yellow-400 drog:text-amber-700" : medals.silver > 0 ? "text-gray-300 drog:text-gray-600" : medals.bronze > 0 ? "text-amber-600 drog:text-amber-800" : "text-muted";
-                  const topCount = medals.gold > 0 ? medals.gold : medals.silver > 0 ? medals.silver : medals.bronze;
-                  const isOpen = openTrophyPanel === key;
-                  return (
-                    <button
-                      key={key}
-                      onClick={() => setOpenTrophyPanel(isOpen ? null : key)}
-                      className={`glass rounded-2xl p-3 flex flex-col items-center gap-1 transition-all active:scale-95 ${!hasAny ? "opacity-30" : ""}`}
-                    >
-                      <Trophy size={28} className={topColor} />
-                      <span className="text-[10px] text-muted leading-tight text-center">Gracz<br />{label}</span>
-                      {hasAny && <span className={`text-xs font-bold ${topColor}`}>×{topCount}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-              <AnimatePresence>
-                {openTrophyPanel && periodTitles[openTrophyPanel] && (() => {
-                  const medals = periodTitles[openTrophyPanel];
-                  const label = openTrophyPanel === "weekly" ? "Tygodnia" : openTrophyPanel === "monthly" ? "Miesiąca" : "Roku";
-                  return (
-                    <motion.div
-                      key={openTrophyPanel}
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: "auto" }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="overflow-hidden"
-                    >
-                      <div className="glass rounded-2xl p-4 space-y-2">
-                        <p className="text-xs font-semibold text-muted">Gracz {label} — wszystkie medale</p>
-                        {medals.gold > 0 && (
-                          <div className="flex items-center gap-2">
-                            <Trophy size={16} className="text-yellow-400 drog:text-amber-700" />
-                            <span className="text-xs text-foreground">Złote: <span className="font-bold text-yellow-400 drog:text-amber-700">×{medals.gold}</span></span>
-                          </div>
-                        )}
-                        {medals.silver > 0 && (
-                          <div className="flex items-center gap-2">
-                            <Trophy size={16} className="text-gray-300 drog:text-gray-600" />
-                            <span className="text-xs text-foreground">Srebrne: <span className="font-bold text-gray-300 drog:text-gray-600">×{medals.silver}</span></span>
-                          </div>
-                        )}
-                        {medals.bronze > 0 && (
-                          <div className="flex items-center gap-2">
-                            <Trophy size={16} className="text-amber-600 drog:text-amber-800" />
-                            <span className="text-xs text-foreground">Brązowe: <span className="font-bold text-amber-600 drog:text-amber-800">×{medals.bronze}</span></span>
-                          </div>
-                        )}
-                        {medals.gold === 0 && medals.silver === 0 && medals.bronze === 0 && (
-                          <p className="text-xs text-muted">Brak tytułów w tym okresie</p>
-                        )}
-                      </div>
-                    </motion.div>
-                  );
-                })()}
-              </AnimatePresence>
-            </motion.div>
-          )}
-
-          {/* separator */}
-          <div className="border-t border-foreground/5" />
-
-          {/* ── SECTION 4: Achievement trophies ── */}
-          {selected && (
-            <motion.div variants={item} className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted px-1">Osiągnięcia</p>
-              <div className="grid grid-cols-3 gap-3">
-                {(Object.keys(ACHIEVEMENT_META) as AchievementKey[]).map((key) => {
-                  const meta = ACHIEVEMENT_META[key];
-                  const entry = achievementLeaders[key];
-                  const isLeader = entry.leaderId === selected.id;
-                  const Icon = meta.icon;
-                  return (
-                    <button
-                      key={key}
-                      onClick={() => setModal({ key, entry, players })}
-                      className={`glass rounded-2xl p-3 flex flex-col items-center gap-1 transition-all active:scale-95 ${
-                        !isLeader ? "opacity-30" : ""
-                      }`}
-                    >
-                      <Icon
-                        size={24}
-                        className={isLeader ? meta.color : "text-muted"}
-                      />
-                      <span className="text-[10px] text-muted leading-tight text-center">{meta.label}</span>
-                      {isLeader && (
-                        <span className={`text-xs font-bold font-mono ${meta.color}`}>
-                          {key === "bestFirst9" || key === "bestAvg"
-                            ? entry.value.toFixed(1)
-                            : key === "bestCheckoutPct"
-                            ? `${entry.value.toFixed(1)}%`
-                            : entry.value}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-[10px] text-muted text-center px-2">Kliknij w pucharak, aby zobaczyć pełne zestawienie</p>
-            </motion.div>
-          )}
-        </motion.div>
+          <Link href="/players/classic" className="block text-center py-3 text-sm font-semibold text-muted">
+            Klasyczne karty (mecze rankingowe)
+          </Link>
+        </div>
       </main>
-
       <NavBar />
-
-      {/* Achievement modal */}
-      <AnimatePresence>
-        {modal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-6"
-            onClick={() => setModal(null)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="glass rounded-2xl p-5 w-full max-w-sm"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-bold text-foreground">
-                  {ACHIEVEMENT_META[modal.key].label}
-                </h3>
-                <button onClick={() => setModal(null)} className="text-muted">
-                  <X size={18} />
-                </button>
-              </div>
-              <div className="space-y-2">
-                {modal.entry.allRanked
-                  .filter((r) => r.value > 0)
-                  .map((r, idx) => {
-                    const p = modal.players.find((pl) => pl.id === r.playerId);
-                    if (!p) return null;
-                    const pColorIdx = modal.players.findIndex((pl) => pl.id === r.playerId) % PLAYER_COLORS.length;
-                    const isFirst = idx === 0;
-                    const key = modal.key;
-                    const displayValue =
-                      key === "bestFirst9" || key === "bestAvg"
-                        ? r.value.toFixed(1)
-                        : key === "bestCheckoutPct"
-                        ? `${r.value.toFixed(1)}%`
-                        : r.value.toString();
-                    return (
-                      <div
-                        key={r.playerId}
-                        className={`flex items-center gap-3 rounded-xl px-3 py-2 ${
-                          isFirst ? "bg-accent/[0.06] border border-accent-ink/20" : "bg-surface/50"
-                        }`}
-                      >
-                        <span className="text-xs font-mono text-muted w-5 text-center">{idx + 1}</span>
-                        <PlayerAvatar
-                          avatarUrl={p.avatarUrl}
-                          displayName={p.displayName}
-                          colorIndex={pColorIdx}
-                          size="sm"
-                        />
-                        <span className={`flex-1 text-sm font-medium truncate ${isFirst ? "text-accent-ink" : "text-foreground"}`}>
-                          {p.displayName}
-                        </span>
-                        <span className={`font-mono text-sm font-bold ${isFirst ? "text-accent-ink" : "text-muted"}`}>
-                          {displayValue}
-                        </span>
-                      </div>
-                    );
-                  })}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-function StatTile({ label, value, highlight }: { label: string; value: string | number; highlight?: boolean }) {
-  return (
-    <div className="bg-surface/60 rounded-xl px-3 py-2.5 flex flex-col gap-0.5">
-      <span className="text-[10px] text-muted uppercase tracking-wider">{label}</span>
-      <span className={`font-mono text-lg font-bold ${highlight ? "text-accent-ink" : "text-foreground"}`}>
-        {value}
-      </span>
     </div>
   );
 }

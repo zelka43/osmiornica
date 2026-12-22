@@ -56,11 +56,16 @@ function better(row: Row, a: DuelPlayerStats, b: DuelPlayerStats): 0 | 1 | 2 {
   return va > vb !== !!row.lowerWins ? 1 : 2;
 }
 
-/** Porównanie dwóch graczy z podanych legów (jeden leg albo cała seria pojedynku). */
-export default function DuelCompare({ legs }: { legs: Match[] }) {
+/**
+ * Porównanie dwóch graczy z podanych legów (jeden leg, seria albo wszystkie wspólne mecze).
+ * `playerIds` ustala strony, gdy kolejność graczy w legach się różni.
+ */
+export default function DuelCompare({ legs, playerIds }: { legs: Match[]; playerIds?: string[] }) {
   const first = legs[0];
   if (!first) return null;
-  const [a, b] = first.playerIds.map((pid) => computeDuelPlayerStats(legs, pid));
+  const ids = playerIds ?? first.playerIds;
+  const [a, b] = ids.map((pid) => computeDuelPlayerStats(legs, pid));
+  const nameOf = (pid: string) => first.playerNames[first.playerIds.indexOf(pid)];
   const cell = (isBetter: boolean) =>
     `py-2 font-mono text-sm whitespace-nowrap ${isBetter ? "font-bold text-accent-ink" : "text-muted"}`;
 
@@ -68,11 +73,11 @@ export default function DuelCompare({ legs }: { legs: Match[] }) {
     <table className="w-full table-fixed">
       <thead>
         <tr className="text-sm">
-          <th className="text-left pb-2 font-bold truncate">{first.playerNames[0]}</th>
+          <th className="text-left pb-2 font-bold truncate">{nameOf(ids[0])}</th>
           <th className="w-[34%]">
             <span className="sr-only">Statystyka</span>
           </th>
-          <th className="text-right pb-2 font-bold truncate">{first.playerNames[1]}</th>
+          <th className="text-right pb-2 font-bold truncate">{nameOf(ids[1])}</th>
         </tr>
       </thead>
       <tbody>

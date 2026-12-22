@@ -29,9 +29,10 @@ src/app/
   match/new/                zakładka Graj: pojedynek/liga, turniej, trening, klasyczne + ranked/ friendly
   match/[id]/page.tsx       RDZEŃ: liczenie meczu (~1500 linii) — wszystkie tryby
   match/history/            historia klasycznych meczów (ranked/friendly) (+ szczegóły /history/[id])
-  players/, players/manage/ karty graczy, awatary (Supabase Storage)
-  stats/                    zakładka Statystyki: tabela pojedynków + wejścia do klasycznych
-  stats/classic/, stats/h2h/  klasyczny ranking i H2H (tylko ranked)
+  players/, players/manage/ karty graczy z pojedynków i lig, awatary (Supabase Storage)
+  stats/                    zakładka Statystyki: tabela pojedynków, H2H, wejścia do klasycznych
+  stats/h2h/                H2H z pojedynków i lig
+  stats/classic/, stats/h2h/classic/, players/classic/  klasyczny ranking, H2H i karty (tylko ranked)
   tournament/, tournament/[id]  drabinka pucharowa 3–8 graczy
   duel/                     zakładka Mecze: ligi + wszystkie spotkania
   duel/new/                 tworzenie pojedynku lub ligi
@@ -46,12 +47,13 @@ src/lib/
                             niemożliwe sumy (163,166…), bogey numbers, strefa doubli
   matchEngine.ts            CZYSTA logika tury: applyQuickTurn/applyDetailedTurn/undoLastTurn,
                             createMatch, seriesStarterIndex, countLegWins (+ matchEngine.test.ts)
-  matchCache.ts             cache IndexedDB meczów ranked+completed z rzutami (staty/karty)
+  matchCache.ts             cache IndexedDB ukończonych meczów z rzutami, osobna baza dla ranked i duel (staty/karty)
   useWakeLock.ts            ekran nie gaśnie w trakcie meczu
   checkouts.ts              tabela zakończeń 2–170
   statsCalculator.ts        statystyki, RTG, medale, osiągnięcia, tabela turniejowa
   tournament.ts             generowanie drabinki, applyLegResult, isPlayable
   duel.ts                   seriesResult (remisy, limit 2N−1 legów), grupowanie serii, tabela pojedynków
+  duelCards.ts              karty i H2H z pojedynków: bilans z rywalami, tytuły, osiągnięcia (+ duelCards.test.ts)
   duelStats.ts              szczegółowe statystyki spotkania/lega, rundy do przebiegu (+ duelStats.test.ts)
   league.ts                 terminarz metodą kołową, stan spotkań, mini-tabela ligi (+ league.test.ts)
   voice.ts                  zapowiedzi głosowe (Web Speech API, pl/en)
@@ -78,7 +80,9 @@ RLS: polityki `FOR ALL USING (true)` + anon key (`NEXT_PUBLIC_*` jest publiczny 
 
 `MatchType`: `ranked` | `friendly` | `tournament` | `duel`.
 
-- **Tylko `ranked` zasila** statystyki graczy, H2H, medale, osiągnięcia, ranking.
+- **Tylko `ranked` zasila** `players.stats`, tabelę `h2h_records` i ekrany `*/classic`.
+- **Karty, H2H i tabela ogólna liczą się z pojedynków i lig** (`computeDuelTable`, `duelCards.ts`), zawsze z historii
+  legów, nigdy z `players.stats`. Trybów nie mieszamy w jednym obliczeniu.
 - Turnieje i pojedynki są **w pełni zamknięte**: mają własne tabele agregujące
   (`computeTournamentTable`, `computeDuelTable`) i nie mogą przeciekać do standardu.
 
@@ -94,8 +98,9 @@ Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to 
   `getDuelRoundLimits`/`parseRoundLimit`; brak = `DUEL_MAX_ROUNDS` 20; 0 = bez remisów). Ekran meczu
   czyta limit raz przy otwarciu; remisowy leg pokazuje liczbę tur z danych. Turnieje bez remisów.
 - **Seria „do N”** ma maks. 2N−1 legów (`seriesResult`): ktoś ma N → wygrywa; po 2N−1 legach
-  więcej legów = zwycięzca, równo = remis spotkania. Tabela pojedynków: 3 pkt wygrana, 1 remis,
-  potem bilans legów, potem `compareTiebreak`. Remisowy leg nie jest nikomu liczony jako przegrany.
+  więcej legów = zwycięzca, równo = remis spotkania. Tabela pojedynków: 3 pkt wygrana, 1 remis;
+  kolejność wg **punktów na mecz**, od `MIN_DUELS` (10) spotkań (reszta pod tabelą, bez miejsca), potem bilans legów,
+  potem `compareTiebreak`. Remisowy leg nie jest nikomu liczony jako przegrany.
 - **Mini-liga** (3–8 graczy): definicja `League` (gracze, terminarz) w `app_state` pod kluczem
   `league:<id>` — BEZ migracji bazy. Każde spotkanie (`LeagueFixture.id`) = zwykła seria pojedynku
   (`duel_id`), więc wpada też do ogólnej tabeli pojedynków. Raz lub dwa razy każdy z każdym.
@@ -110,9 +115,12 @@ Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to 
 - **Listy i tabele**: `DuelRow` (wiersz spotkania: rozegrane → szczegóły, w toku → ostatni leg) na Starcie i w Meczach,
   `DuelTable` (Pkt, M, W-R-P, Legi, Śr, Dbl%) w lidze i Statystykach. Spotkania ligi nie da się usunąć z Meczów,
   bo zniknąłby wynik z tabeli ligi.
+- **Karty i H2H**: mecz = cała seria (data = `lastActivity`), nie leg. Tytuły okresowe: punkty na mecz, od 5 spotkań
+  w tygodniu, 10 w miesiącu, 20 w roku (`MIN_DUELS_PERIOD`). Remis przerywa serię zwycięstw. Funkcje liczące z rzutów
+  w `statsCalculator` domyślnie biorą `ranked`; dla pojedynków podaj typ `"duel"`.
 - **Menu**: Start / Graj / Mecze / Statystyki / Gracze; podświetlenie: `activeTab` w `NavBar`.
 - **Cel: pojedynki i ligi głównym trybem** (propozycja z 22.12.2026). Zrobione: 1) szczegóły spotkań, 2) nowy Start, menu
-  i lista meczów. Dalej, do potwierdzenia: 3) statystyki/H2H/karty z pojedynków, 4) reszta starego trybu pod „Klasyczne”. Wyników ranked nie mieszamy z pojedynkami.
+  i lista meczów, 3) statystyki, H2H i karty z pojedynków; stary tryb jest pod „Klasyczne”. Wyników ranked nie mieszamy z pojedynkami.
 
 ## Autodarts (kamerki)
 
@@ -146,7 +154,7 @@ Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to 
   w `store.ts`. Nowa kolumna = aktualizacja mapowania ORAZ `MATCH_LIST_COLUMNS`.
 - **Lekkie zapytania**: listy (dashboard, historia) używają
   `getMatches({ withTurns: false })` — bez ciężkiego JSONB `turns`. Legi jednej serii:
-  `getSeriesLegs({ tournamentId } | { duelId })` (z rzutami: `{ withTurns: true }`). Staty/karty: `getRankedCompletedMatches()`
+  `getSeriesLegs({ tournamentId } | { duelId })` (z rzutami: `{ withTurns: true }`). Staty/karty: `getRankedCompletedMatches()`, `getCompletedDuelLegs()`
   (matchCache — dociąga tylko nowe/zmienione mecze po odcisku completed_at+scores).
   `getMatches` pobiera stronami po 1000 (limit PostgREST).
 - **Błędy nie są połykane**: mutacje zwracają `boolean`/`null`; krytyczne miejsca
@@ -177,7 +185,7 @@ Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to 
 - **Live sync**: Supabase Realtime (`subscribeToMatch`) + fallback polling 30 s.
   Wymaga publikacji `supabase_realtime` dla tabeli `matches` (sekcja 5 schematu).
 - **localStorage/sessionStorage/IndexedDB**: `dart_theme`, `dart_input_mode`, `dart_voice_lang`, `dart_autodarts`,
-  `dart_unsaved_match`, IndexedDB `osmiornica-cache`,
+  `dart_unsaved_match`, IndexedDB `osmiornica-cache` i `osmiornica-cache-duel`,
   `history-cache`, `history-scroll`. Goście mają id `guest_*` (pomijani w statystykach).
 - **Design system i motywy: patrz DESIGN.md.** Dwa motywy (Odświeżony / Drogowskaz),
   tokeny w `globals.css`. Kolory przez role: `bg-accent` (wypełnienie), `text-accent-ink` /
