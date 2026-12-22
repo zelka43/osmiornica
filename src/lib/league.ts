@@ -73,13 +73,15 @@ export interface LeagueTableRow {
   legsLost: number;
   points: number; // 3 za wygraną, 1 za remis
   avg: number;
+  doublesHit: number;
+  doublesAttempted: number;
 }
 
 /** Mini-tabela: punkty → bilans legów → bezpośrednie mecze (między remisującymi) → średnia. */
 export function computeLeagueTable(league: League, states: FixtureState[]): LeagueTableRow[] {
   const rows = new Map<string, LeagueTableRow & { pts: number; darts: number }>();
   for (const pid of league.playerIds) {
-    rows.set(pid, { playerId: pid, played: 0, won: 0, drawn: 0, lost: 0, legsWon: 0, legsLost: 0, points: 0, avg: 0, pts: 0, darts: 0 });
+    rows.set(pid, { playerId: pid, played: 0, won: 0, drawn: 0, lost: 0, legsWon: 0, legsLost: 0, points: 0, avg: 0, doublesHit: 0, doublesAttempted: 0, pts: 0, darts: 0 });
   }
 
   for (const { fixture, legs, result } of states) {
@@ -93,6 +95,8 @@ export function computeLeagueTable(league: League, states: FixtureState[]): Leag
         else if (leg.winnerId) row.legsLost++;
         row.pts += st.pointsScored;
         row.darts += st.dartsThrown;
+        row.doublesHit += st.doublesHit;
+        row.doublesAttempted += st.doublesAttempted;
       }
     }
     if (!result.finished) continue;
@@ -149,4 +153,26 @@ export function computeLeagueTable(league: League, states: FixtureState[]): Leag
     if (h2h !== 0) return h2h;
     return b.avg - a.avg;
   });
+}
+
+export interface LeagueProgress {
+  done: number;
+  total: number;
+  finished: boolean;
+  next: FixtureState | null;
+  leader: { name: string; points: number } | null; // null, dopóki nic nie rozegrano
+}
+
+/** Skrót stanu ligi do kart na listach. */
+export function leagueProgress(league: League, allLegs: Match[]): LeagueProgress {
+  const states = fixtureStates(league, allLegs);
+  const done = states.filter((s) => s.result.finished).length;
+  const top = done > 0 ? computeLeagueTable(league, states)[0] : undefined;
+  return {
+    done,
+    total: states.length,
+    finished: done === states.length,
+    next: nextFixture(states),
+    leader: top ? { name: league.playerNames[league.playerIds.indexOf(top.playerId)] ?? "?", points: top.points } : null,
+  };
 }

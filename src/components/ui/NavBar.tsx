@@ -3,17 +3,24 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Target, BarChart3, IdCard, Swords, History, Maximize2, Minimize2 } from "lucide-react";
+import { Home, Target, BarChart3, IdCard, Swords, Maximize2, Minimize2 } from "lucide-react";
 import { motion } from "framer-motion";
 
 const tabs = [
   { label: "Start", icon: Home, href: "/" },
-  { label: "Nowa gra", icon: Target, href: "/match/new" },
-  { label: "Historia", icon: History, href: "/match/history" },
+  { label: "Graj", icon: Target, href: "/match/new" },
+  { label: "Mecze", icon: Swords, href: "/duel" },
   { label: "Statystyki", icon: BarChart3, href: "/stats" },
-  { label: "H2H", icon: Swords, href: "/stats/h2h" },
-  { label: "Karty", icon: IdCard, href: "/players" },
+  { label: "Gracze", icon: IdCard, href: "/players" },
 ] as const;
+
+// Ekrany otwierane z zakładki „Graj”
+const PLAY_PATHS = ["/match/new", "/match/history", "/duel/new", "/tournament", "/training"];
+
+function activeTab(pathname: string): string {
+  if (PLAY_PATHS.some((p) => pathname.startsWith(p))) return "/match/new";
+  return ["/duel", "/stats", "/players"].find((p) => pathname.startsWith(p)) ?? pathname;
+}
 
 export default function NavBar() {
   const pathname = usePathname();
@@ -37,19 +44,13 @@ export default function NavBar() {
     } catch {}
   };
 
-  const isActive = (href: string) => {
-    if (href === "/") return pathname === "/";
-    if (href === "/stats") return pathname === "/stats";
-    if (href === "/match/new") return pathname.startsWith("/match/new") || pathname.startsWith("/training");
-    if (href === "/players") return pathname === "/players";
-    return pathname.startsWith(href);
-  };
+  const current = activeTab(pathname);
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 glass border-t border-border pb-[env(safe-area-inset-bottom)]">
       <div className="flex items-center justify-around h-16">
         {tabs.map((tab) => {
-          const active = isActive(tab.href);
+          const active = current === tab.href;
           const Icon = tab.icon;
 
           return (
@@ -67,7 +68,7 @@ export default function NavBar() {
                 }
               />
               <span
-                className={`text-[10px] leading-none ${
+                className={`text-[11px] leading-none ${
                   active
                     ? "text-accent-ink text-glow-green"
                     : "text-muted"

@@ -3,8 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { History, Trophy, Target, Trash2, X } from "lucide-react";
+import { Trophy, Target, Trash2, X } from "lucide-react";
 import NavBar from "@/components/ui/NavBar";
+import BackLink from "@/components/ui/BackLink";
 import { getMatches, deleteMatch, saveMatch, getActiveMatch, setActiveMatch } from "@/lib/store";
 import type { Match } from "@/types";
 
@@ -125,17 +126,15 @@ export default function MatchHistoryPage() {
           className="max-w-lg mx-auto space-y-6"
         >
           {/* Title */}
-          <motion.div variants={item} className="text-center pt-4 pb-2">
+          <motion.div variants={item} className="relative text-center pt-4 pb-2">
+            <BackLink href="/match/new" />
             <div className="flex items-center justify-center gap-3 mb-1">
-              <div className="w-10 h-10 rounded-xl bg-extra/10 flex items-center justify-center">
-                <History size={22} className="text-extra-ink" />
-              </div>
               <h1 className="text-2xl font-bold text-foreground tracking-tight">
-                Historia meczów
+                Klasyczne mecze
               </h1>
             </div>
             <p className="text-muted text-sm">
-              Wszystkie rozgrywki
+              Rankingowe i towarzyskie
             </p>
           </motion.div>
 

@@ -4,10 +4,13 @@ import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Target, Plus, Trophy, Users, Clock, Crown, Settings } from "lucide-react";
+import { Target, Plus, ListOrdered, ChevronRight, Settings } from "lucide-react";
 import NavBar from "@/components/ui/NavBar";
-import { getPlayers, getMatches, getActiveMatch } from "@/lib/store";
-import type { Match } from "@/types";
+import DuelRow from "@/components/match/DuelRow";
+import { getMatches, getActiveMatch, getLeagues } from "@/lib/store";
+import { groupDuels } from "@/lib/duel";
+import { leagueProgress } from "@/lib/league";
+import type { League, Match } from "@/types";
 
 const container = {
   hidden: { opacity: 0 },
@@ -34,8 +37,8 @@ function formatDate(timestamp: number): string {
 export default function DashboardPage() {
   const router = useRouter();
   const [activeMatch, setActiveMatch] = useState<Match | null>(null);
-  const [matches, setMatches] = useState<Match[]>([]);
-  const [playerCount, setPlayerCount] = useState(0);
+  const [duelLegs, setDuelLegs] = useState<Match[]>([]);
+  const [leagues, setLeagues] = useState<League[]>([]);
   const [mounted, setMounted] = useState(false);
   const tapCountRef = useRef(0);
   const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -55,30 +58,30 @@ export default function DashboardPage() {
 
   useEffect(() => {
     async function load() {
-      const [am, m, p] = await Promise.all([
+      const [am, m, l] = await Promise.all([
         getActiveMatch(),
         getMatches({ withTurns: false }),
-        getPlayers(),
+        getLeagues(),
       ]);
       setActiveMatch(am);
-      setMatches(m);
-      setPlayerCount(p.length);
+      setDuelLegs(m.filter((x) => x.matchType === "duel"));
+      setLeagues(l);
       setMounted(true);
     }
     load();
   }, []);
 
-  // Legi turniejowe i pojedynki to osobne tryby — nie pokazujemy ich na dashboardzie
-  const nonTournamentMatches = matches.filter((m) => {
-    const mt = m.matchType ?? "ranked";
-    return mt !== "tournament" && mt !== "duel";
-  });
+  const recentDuels = groupDuels(duelLegs).slice(0, 5);
+  const leagueFixtureIds = new Set(leagues.flatMap((l) => l.fixtures.map((f) => f.id)));
 
-  const recentMatches = [...nonTournamentMatches]
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, 5);
-
-  const completedCount = nonTournamentMatches.filter((m) => m.status === "completed").length;
+  // Najnowsza niedokończona liga; gdy trwa jej mecz, wystarcza karta aktywnego meczu
+  const openLeague = leagues
+    .map((league) => ({ league, progress: leagueProgress(league, duelLegs) }))
+    .find(({ progress }) => !progress.finished);
+  const showLeague = openLeague && !openLeague.league.fixtures.some((f) => f.id === activeMatch?.duelId);
+  const nextPair = openLeague?.progress.next?.fixture;
+  const leagueName = (id: string) =>
+    openLeague?.league.playerNames[openLeague.league.playerIds.indexOf(id)] ?? "?";
 
   if (!mounted) {
     return (
@@ -160,117 +163,57 @@ export default function DashboardPage() {
             </motion.div>
           )}
 
-          {/* New Match Button */}
-          <motion.div variants={item}>
-            <Link href="/match/new">
-              <div className="relative overflow-hidden rounded-2xl bg-accent/10 border border-accent-ink/20 p-5 transition-all active:scale-[0.98] hover:border-accent-ink/30">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-accent/15 flex items-center justify-center shrink-0">
-                    <Plus size={24} className="text-accent-ink" />
-                  </div>
-                  <div>
-                    <p className="text-lg font-bold text-foreground">
-                      Nowy mecz
+          {/* Liga w toku */}
+          {showLeague && nextPair && (
+            <motion.div variants={item}>
+              <Link href={`/duel/league/${openLeague.league.id}`} className="block glass rounded-2xl p-5 transition-transform active:scale-[0.98]">
+                <div className="flex items-center gap-3">
+                  <ListOrdered size={22} className="text-accent-ink shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs text-muted">
+                      Liga w toku · {openLeague.progress.done}/{openLeague.progress.total} spotkań
                     </p>
-                    <p className="text-muted text-sm">
-                      Rozpocznij nową rozgrywkę
+                    <p className="font-bold truncate">
+                      {leagueName(nextPair.p1Id)} vs {leagueName(nextPair.p2Id)}
                     </p>
                   </div>
+                  <ChevronRight size={18} className="text-muted shrink-0" />
                 </div>
-                <div className="absolute -right-4 -bottom-4 w-24 h-24 rounded-full bg-accent/5 blur-2xl" />
+              </Link>
+            </motion.div>
+          )}
+
+          {/* Nowy pojedynek */}
+          <motion.div variants={item}>
+            <Link
+              href="/duel/new"
+              className="flex items-center gap-4 rounded-2xl bg-accent text-on-accent p-5 transition-transform active:scale-[0.98]"
+            >
+              <Plus size={26} className="shrink-0" />
+              <div>
+                <p className="text-lg font-bold">Nowy pojedynek lub liga</p>
+                <p className="text-sm">1 na 1 albo każdy z każdym</p>
               </div>
             </Link>
           </motion.div>
 
-          {/* Quick Stats */}
-          <motion.div variants={item} className="grid grid-cols-2 gap-3">
-            <div className="glass rounded-2xl p-4 text-center">
-              <div className="w-9 h-9 rounded-xl bg-info/10 flex items-center justify-center mx-auto mb-2">
-                <Trophy size={18} className="text-info-ink" />
+          {/* Ostatnie mecze */}
+          {recentDuels.length > 0 ? (
+            <motion.div variants={item} className="space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-sm font-semibold text-muted">Ostatnie mecze</h2>
+                <Link href="/duel" className="text-sm font-semibold text-accent-ink py-2">
+                  Wszystkie
+                </Link>
               </div>
-              <p className="text-2xl font-bold font-mono text-foreground">
-                {completedCount}
-              </p>
-              <p className="text-muted text-xs mt-0.5">Rozegrane mecze</p>
-            </div>
-            <div className="glass rounded-2xl p-4 text-center">
-              <div className="w-9 h-9 rounded-xl bg-extra/10 flex items-center justify-center mx-auto mb-2">
-                <Users size={18} className="text-extra-ink" />
-              </div>
-              <p className="text-2xl font-bold font-mono text-foreground">
-                {playerCount}
-              </p>
-              <p className="text-muted text-xs mt-0.5">Graczy</p>
-            </div>
-          </motion.div>
-
-          {/* Recent Matches */}
-          {recentMatches.length > 0 && (
-            <motion.div variants={item} className="space-y-3">
-              <div className="flex items-center gap-2 px-1">
-                <Clock size={14} className="text-muted" />
-                <h2 className="text-sm font-semibold text-muted uppercase tracking-wider">
-                  Ostatnie mecze
-                </h2>
-              </div>
-
-              <div className="space-y-2">
-                {recentMatches.map((match) => (
-                  <motion.div
-                    key={match.id}
-                    variants={item}
-                    onClick={() => {
-                      if (match.status === "completed") {
-                        router.push(`/match/history/${match.id}`);
-                      } else if (match.status === "active") {
-                        router.push(`/match/${match.id}`);
-                      }
-                    }}
-                    className="glass rounded-2xl p-4 transition-colors hover:bg-card-hover cursor-pointer"
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs text-muted font-mono">
-                        {formatDate(match.createdAt)}
-                      </span>
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-surface-light text-muted">
-                        {match.gameMode}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm font-medium text-foreground">
-                        {match.playerNames.join(" vs ")}
-                      </p>
-                      {match.winnerName ? (
-                        <div className="flex items-center gap-1">
-                          <Crown size={12} className="text-warn-ink" />
-                          <span className="text-xs font-semibold text-warn-ink">
-                            {match.winnerName}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-muted italic">
-                          W trakcie
-                        </span>
-                      )}
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
+              {recentDuels.map((d) => (
+                <DuelRow key={d.duelId} duel={d} inLeague={leagueFixtureIds.has(d.duelId)} />
+              ))}
             </motion.div>
-          )}
-
-          {/* Empty state */}
-          {recentMatches.length === 0 && (
-            <motion.div
-              variants={item}
-              className="glass rounded-2xl p-8 text-center"
-            >
+          ) : (
+            <motion.div variants={item} className="glass rounded-2xl p-8 text-center">
               <Target size={32} className="text-muted mx-auto mb-3" />
-              <p className="text-muted text-sm">
-                Brak rozegranych meczy.
-                <br />
-                Rozpocznij pierwszy mecz!
-              </p>
+              <p className="text-muted text-sm">Brak rozegranych pojedynków.</p>
             </motion.div>
           )}
         </motion.div>

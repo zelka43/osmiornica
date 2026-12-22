@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { buildSchedule, fixtureStates, nextFixture, computeLeagueTable } from "./league";
-import { seriesResult } from "./duel";
+import { buildSchedule, fixtureStates, nextFixture, computeLeagueTable, leagueProgress } from "./league";
+import { groupDuels, seriesResult } from "./duel";
 import { createMatch, applyQuickTurn, applyRoundLimit, isDrawnLeg } from "./matchEngine";
 import type { League, Match } from "@/types";
 
@@ -111,6 +111,27 @@ describe("tabela ligi", () => {
     expect(t[0]).toMatchObject({ playerId: "a", points: 4, won: 1, drawn: 1 });
     expect(t.find((r) => r.playerId === "c")?.points).toBe(1);
     expect(t.find((r) => r.playerId === "b")?.points).toBe(0);
+  });
+
+  it("skrót ligi: postęp, następna para, lider dopiero po pierwszym spotkaniu", () => {
+    expect(leagueProgress(league, [])).toMatchObject({ done: 0, total: 3, finished: false, leader: null });
+    const p = leagueProgress(league, [leg("ab", "a", "b", "a", 1)]);
+    expect(p).toMatchObject({ done: 1, finished: false, leader: { name: "A", points: 3 } });
+    expect(p.next?.fixture.id).toBe("ac");
+  });
+
+  it("seria w toku wskazuje ostatni leg do wznowienia", () => {
+    const first = { ...leg("d", "a", "b", "b", 1), id: "l1", legsTarget: 2 };
+    const second = { ...leg("d", "b", "a", null, 2), id: "l2", legsTarget: 2, status: "active" as const };
+    expect(groupDuels([second, first])[0]).toMatchObject({ finished: false, lastLegId: "l2", w1: 0, w2: 1 });
+  });
+
+  it("sumuje double ze wszystkich legów gracza", () => {
+    const legs = [leg("ab", "a", "b", "a", 1), leg("ac", "a", "c", "c", 2)];
+    legs[0].scores.a = { ...legs[0].scores.a, doublesHit: 1, doublesAttempted: 4 };
+    legs[1].scores.a = { ...legs[1].scores.a, doublesHit: 0, doublesAttempted: 3 };
+    const a = computeLeagueTable(league, fixtureStates(league, legs)).find((r) => r.playerId === "a");
+    expect(a).toMatchObject({ doublesHit: 1, doublesAttempted: 7, legsWon: 1, legsLost: 1 });
   });
 
   it("przy równych punktach i bilansie decyduje bezpośredni mecz", () => {

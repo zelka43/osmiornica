@@ -1,4 +1,4 @@
-import type { Match, Player } from "@/types";
+import type { GameMode, Match, Player } from "@/types";
 import { isDrawnLeg } from "@/lib/matchEngine";
 import { compareTiebreak, type TieStats } from "@/lib/statsCalculator";
 
@@ -41,7 +41,9 @@ export interface DuelSummary {
   p2Name: string;
   w1: number;
   w2: number;
+  gameMode: GameMode;
   target: number;
+  lastLegId: string;
   winnerId: string | null; // null = w toku albo remis
   finished: boolean;
   isDraw: boolean;
@@ -79,7 +81,9 @@ export function groupDuels(duelLegs: Match[]): DuelSummary[] {
       p2Name: first.playerNames[1] ?? "?",
       w1,
       w2,
+      gameMode: first.gameMode,
       target,
+      lastLegId: legs[legs.length - 1].id,
       winnerId: result.winnerId,
       finished: result.finished,
       isDraw: result.isDraw,

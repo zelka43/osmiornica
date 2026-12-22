@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from "react";
 import { motion } from "framer-motion";
 import { Swords, ChevronDown, ChevronLeft, ChevronRight, Target } from "lucide-react";
 import NavBar from "@/components/ui/NavBar";
+import BackLink from "@/components/ui/BackLink";
 import PlayerAvatar from "@/components/ui/PlayerAvatar";
 import { getPlayers, getMatchesBetweenPlayers } from "@/lib/store";
 import {
@@ -164,7 +165,8 @@ export default function H2HPage() {
           className="max-w-lg mx-auto space-y-6"
         >
           {/* Title */}
-          <motion.div variants={item} className="text-center pt-4 pb-2">
+          <motion.div variants={item} className="relative text-center pt-4 pb-2">
+            <BackLink href="/stats" />
             <div className="flex items-center justify-center gap-3 mb-1">
               <div className="w-10 h-10 rounded-xl bg-danger/10 flex items-center justify-center">
                 <Swords size={22} className="text-danger-ink" />
@@ -174,7 +176,7 @@ export default function H2HPage() {
               </h1>
             </div>
             <p className="text-muted text-sm">
-              Porównanie bezpośrednie graczy
+              Tylko mecze rankingowe
             </p>
           </motion.div>
 

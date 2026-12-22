@@ -45,7 +45,8 @@ describe("computeDuelPlayerStats", () => {
       highestCheckout: 40,
       highestTurn: 180,
       oneEighties: 1,
-      tonPlus: 0,
+      hundredPlus: 0,
+      oneFortyPlus: 0,
       sixtyPlus: 1,
       doublesHit: 1,
       doublesAttempted: 1,
@@ -75,10 +76,22 @@ describe("computeDuelPlayerStats", () => {
     expect(a).toMatchObject({ busts: 1, sixtyPlus: 0, highestTurn: 0, avg: 0 });
   });
 
+  it("przedziały są rozłączne: 60+, 100+, 140+, 180", () => {
+    const leg = [59, 60, 99, 100, 139, 140, 177, 180].reduce<Match>(
+      (m, score, i) => applyQuickTurn(applyQuickTurn(m, score, false, 0, `a${i}`, i), 0, false, 0, `b${i}`, i),
+      { ...newLeg(), scores: { a: { ...newLeg().scores.a, remaining: 2000 }, b: newLeg().scores.b } }
+    );
+    const a = computeDuelPlayerStats([leg], "a");
+    expect(a).toMatchObject({ sixtyPlus: 2, hundredPlus: 2, oneFortyPlus: 2, oneEighties: 1 });
+    // Zgodność z licznikami zapisanymi w legu (tonPlus = 100–179)
+    expect(a.hundredPlus + a.oneFortyPlus).toBe(leg.scores.a.tonPlus);
+    expect(a.oneEighties).toBe(leg.scores.a.oneEighties);
+  });
+
   it("tryb szybki (bez lotek) liczy turę jako 3 lotki", () => {
     const leg = applyQuickTurn(newLeg(), 100, false, 0, "t", 1);
     const a = computeDuelPlayerStats([leg], "a");
-    expect(a).toMatchObject({ darts: 3, tonPlus: 1, avg: 100, first9Avg: 100 });
+    expect(a).toMatchObject({ darts: 3, hundredPlus: 1, avg: 100, first9Avg: 100 });
   });
 });
 

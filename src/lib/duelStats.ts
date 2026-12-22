@@ -12,8 +12,10 @@ export interface DuelPlayerStats {
   doublesAttempted: number;
   highestCheckout: number; // 0 = brak zamknięcia
   highestTurn: number;
+  // Rozłączne przedziały tur jak w statystykach PDC (tura 140 nie liczy się do 100+)
   sixtyPlus: number; // 60–99
-  tonPlus: number; // 100–179
+  hundredPlus: number; // 100–139
+  oneFortyPlus: number; // 140–179
   oneEighties: number;
   busts: number;
   bestLegDarts: number | null; // najmniej lotek w wygranym legu
@@ -38,7 +40,8 @@ export function computeDuelPlayerStats(legs: Match[], playerId: string): DuelPla
     highestCheckout: 0,
     highestTurn: 0,
     sixtyPlus: 0,
-    tonPlus: 0,
+    hundredPlus: 0,
+    oneFortyPlus: 0,
     oneEighties: 0,
     busts: 0,
     bestLegDarts: null,
@@ -54,8 +57,6 @@ export function computeDuelPlayerStats(legs: Match[], playerId: string): DuelPla
     out.darts += st.dartsThrown;
     out.doublesHit += st.doublesHit;
     out.doublesAttempted += st.doublesAttempted;
-    out.tonPlus += st.tonPlus;
-    out.oneEighties += st.oneEighties;
     if (leg.status === "completed" && leg.winnerId === playerId) {
       out.legsWon++;
       out.bestLegDarts = Math.min(out.bestLegDarts ?? Infinity, st.dartsThrown);
@@ -69,7 +70,10 @@ export function computeDuelPlayerStats(legs: Match[], playerId: string): DuelPla
         first9Darts += turnDarts(t);
       }
       if (t.isBust) out.busts++;
-      if (scored >= 60 && scored < 100) out.sixtyPlus++;
+      if (scored === 180) out.oneEighties++;
+      else if (scored >= 140) out.oneFortyPlus++;
+      else if (scored >= 100) out.hundredPlus++;
+      else if (scored >= 60) out.sixtyPlus++;
       out.highestTurn = Math.max(out.highestTurn, scored);
       if (t.isCheckout) out.highestCheckout = Math.max(out.highestCheckout, scored);
     });

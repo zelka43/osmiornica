@@ -1315,7 +1315,7 @@ export default function MatchPage({
                 Strona główna
               </button>
               <button
-                onClick={() => router.push("/stats")}
+                onClick={() => router.push("/stats/classic")}
                 className="flex-1 glass rounded-2xl p-4 flex items-center justify-center gap-2 text-sm font-medium text-accent-ink"
               >
                 <BarChart3 size={18} />
@@ -1524,6 +1524,7 @@ export default function MatchPage({
               {/* Full post-match stats */}
               <PostMatchStats
                 match={match}
+                title={seriesOutcome ? "Statystyki spotkania" : undefined}
                 onClose={() => setShowWinModal(false)}
                 onRematch={
                   match.tournamentId || leagueId
@@ -1533,9 +1534,9 @@ export default function MatchPage({
                     : handleRematch
                 }
               >
-                {seriesOutcome && (
+                {match.matchType === "duel" && (
                   <>
-                    <DuelCompare legs={seriesOutcome.legs} />
+                    <DuelCompare legs={seriesOutcome?.legs ?? [match]} />
                     <button
                       onClick={() => router.push(`/duel/${match.duelId}`)}
                       className="w-full rounded-2xl p-3 bg-surface border border-border text-sm font-medium"

@@ -24,15 +24,17 @@ w danych treningowych — patrz ostrzeżenie w AGENTS.md i docs w `node_modules/
 
 ```
 src/app/
-  page.tsx                  dashboard (aktywny mecz, szybkie staty, ostatnie mecze;
-                            5 tapnięć w tytuł → /dev)
-  match/new/                wybór trybu + ranked/ friendly
+  page.tsx                  Start: aktywny mecz, liga w toku, nowy pojedynek/liga, ostatnie spotkania
+                            (5 tapnięć w tytuł → /dev)
+  match/new/                zakładka Graj: pojedynek/liga, turniej, trening, klasyczne + ranked/ friendly
   match/[id]/page.tsx       RDZEŃ: liczenie meczu (~1500 linii) — wszystkie tryby
-  match/history/            historia meczów standardowych (+ szczegóły /history/[id])
+  match/history/            historia klasycznych meczów (ranked/friendly) (+ szczegóły /history/[id])
   players/, players/manage/ karty graczy, awatary (Supabase Storage)
-  stats/, stats/h2h/        statystyki standardowe, osiągnięcia, medale, H2H
+  stats/                    zakładka Statystyki: tabela pojedynków + wejścia do klasycznych
+  stats/classic/, stats/h2h/  klasyczny ranking i H2H (tylko ranked)
   tournament/, tournament/[id]  drabinka pucharowa 3–8 graczy
-  duel/                     pojedynki 1v1 + mini-ligi (tworzenie, tabela pojedynków)
+  duel/                     zakładka Mecze: ligi + wszystkie spotkania
+  duel/new/                 tworzenie pojedynku lub ligi
   duel/[id]                 szczegóły spotkania (id = duel_id): porównanie graczy, legi tura po turze
   duel/league/[id]          liga: mini-tabela, następny mecz, terminarz kolejkami
   training/*                5 trybów treningowych (checkout/single/double/triple/punkty)
@@ -100,12 +102,17 @@ Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to 
   Mecze **tylko po kolei** (`nextFixture` = pierwsze nierozstrzygnięte). Mini-tabela: punkty →
   bilans legów → bezpośrednie mecze w grupie remisujących → średnia. Ekran meczu wykrywa ligę
   (`leagueId`) i wraca do niej; w lidze brak rewanżu. Ligi są w eksporcie/imporcie `/dev`.
-- **Szczegóły spotkania** `/duel/[id]`: wejście z terminarza ligi, listy 1 na 1 i okna końca serii.
+- **Szczegóły spotkania** `/duel/[id]`: wejście z terminarza ligi, list spotkań i okna końca serii.
   `DuelCompare` (wspólny dla ekranu i okna) dostaje legi z rzutami — jeden leg albo całą serię;
   średnie zawsze z sumy punktów i lotek. Działa wstecz dla wszystkich pojedynków, bez migracji.
-- **Cel: pojedynki i ligi głównym trybem** (propozycja z 22.12.2026). Etap 1 szczegóły spotkań — zrobiony.
-  Dalej, do potwierdzenia: 2) nowy Start, menu i lista meczów, 3) statystyki/H2H/karty z pojedynków, 4) stary tryb
-  pod „Klasyczne”. Wyników ranked nie mieszamy z pojedynkami.
+  Przedziały tur rozłączne jak w PDC: 60+ (60–99), 100+ (100–139), 140+ (140–179), 180 — liczone z tur;
+  `scores.tonPlus` to nadal 100–179 (stary tryb i tiebreak).
+- **Listy i tabele**: `DuelRow` (wiersz spotkania: rozegrane → szczegóły, w toku → ostatni leg) na Starcie i w Meczach,
+  `DuelTable` (Pkt, M, W-R-P, Legi, Śr, Dbl%) w lidze i Statystykach. Spotkania ligi nie da się usunąć z Meczów,
+  bo zniknąłby wynik z tabeli ligi.
+- **Menu**: Start / Graj / Mecze / Statystyki / Gracze; podświetlenie: `activeTab` w `NavBar`.
+- **Cel: pojedynki i ligi głównym trybem** (propozycja z 22.12.2026). Zrobione: 1) szczegóły spotkań, 2) nowy Start, menu
+  i lista meczów. Dalej, do potwierdzenia: 3) statystyki/H2H/karty z pojedynków, 4) reszta starego trybu pod „Klasyczne”. Wyników ranked nie mieszamy z pojedynkami.
 
 ## Autodarts (kamerki)
 

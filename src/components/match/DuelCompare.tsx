@@ -37,9 +37,10 @@ const ROWS: Row[] = [
     lowerWins: true,
   },
   { label: "Najw. tura", text: (s) => `${s.highestTurn}`, value: (s) => s.highestTurn },
+  { label: "60+", text: (s) => `${s.sixtyPlus}`, value: (s) => s.sixtyPlus },
+  { label: "100+", text: (s) => `${s.hundredPlus}`, value: (s) => s.hundredPlus },
+  { label: "140+", text: (s) => `${s.oneFortyPlus}`, value: (s) => s.oneFortyPlus },
   { label: "180", text: (s) => `${s.oneEighties}`, value: (s) => s.oneEighties },
-  { label: "100–179", text: (s) => `${s.tonPlus}`, value: (s) => s.tonPlus },
-  { label: "60–99", text: (s) => `${s.sixtyPlus}`, value: (s) => s.sixtyPlus },
   { label: "Bust", text: (s) => `${s.busts}`, value: (s) => s.busts, lowerWins: true },
   { label: "Lotki", text: (s) => `${s.darts}` },
 ];

@@ -7,6 +7,7 @@ import { motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Play, Trophy, Trash2, ListOrdered } from "lucide-react";
 import NavBar from "@/components/ui/NavBar";
 import PlayerAvatar from "@/components/ui/PlayerAvatar";
+import DuelTable from "@/components/match/DuelTable";
 import {
   getLeague,
   getMatches,
@@ -191,47 +192,7 @@ export default function LeaguePage({ params }: { params: Promise<{ id: string }>
               <h2 className="text-sm font-bold">Tabela</h2>
               <span className="text-[11px] text-muted ml-auto">3 pkt wygrana · 1 remis</span>
             </div>
-            <div>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-muted uppercase tracking-wider text-[10px]">
-                    <th className="text-left py-1 pr-2 font-semibold">Gracz</th>
-                    <th className="text-center py-1 px-1 font-semibold whitespace-nowrap">M</th>
-                    <th className="text-center py-1 px-1 font-semibold whitespace-nowrap">W-R-P</th>
-                    <th className="text-center py-1 px-1 font-semibold whitespace-nowrap">+/−</th>
-                    <th className="text-center py-1 pl-1 font-semibold whitespace-nowrap">Pkt</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {table.map((row, i) => {
-                    const diff = row.legsWon - row.legsLost;
-                    return (
-                      <tr key={row.playerId} className="border-t border-border">
-                        <td className="py-2 pr-2 w-full max-w-0">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span
-                              className={`w-6 h-6 shrink-0 flex items-center justify-center font-mono font-bold text-xs ${
-                                i === 0 ? "text-accent-ink drog:bg-foreground drog:text-accent" : "text-muted drog:bg-foreground drog:text-background"
-                              }`}
-                            >
-                              {i + 1}
-                            </span>
-                            <PlayerAvatar avatarUrl={avatarOf(row.playerId)} displayName={nameOf(row.playerId)} colorIndex={colorOf(row.playerId)} size="sm" />
-                            <span className="truncate font-medium">{nameOf(row.playerId)}</span>
-                          </div>
-                        </td>
-                        <td className="text-center py-2 px-1 font-mono text-muted">{row.played}</td>
-                        <td className="text-center py-2 px-1 font-mono whitespace-nowrap">{row.won}-{row.drawn}-{row.lost}</td>
-                        <td className="text-center py-2 px-1 font-mono text-muted whitespace-nowrap" title={`Legi ${row.legsWon}:${row.legsLost}`}>
-                          {diff > 0 ? `+${diff}` : diff}
-                        </td>
-                        <td className="text-center py-2 pl-1 font-mono font-bold text-accent-ink">{row.points}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <DuelTable rows={table} players={players} nameOf={nameOf} />
           </section>
 
           {/* Terminarz */}

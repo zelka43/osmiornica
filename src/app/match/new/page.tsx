@@ -14,6 +14,7 @@ import {
   CircleDot,
   Swords,
   BarChart2,
+  History,
 } from "lucide-react";
 import NavBar from "@/components/ui/NavBar";
 
@@ -31,41 +32,23 @@ export default function NewGamePage() {
               <Target className="text-accent-ink" size={20} />
             </div>
             <div>
-              <h1 className="text-xl font-bold">Nowa gra</h1>
+              <h1 className="text-xl font-bold">Graj</h1>
               <p className="text-sm text-muted">Wybierz tryb rozgrywki</p>
             </div>
           </div>
 
-          {/* Mecz */}
-          <p className="text-xs font-bold text-muted uppercase tracking-widest mb-3">Mecz</p>
+          {/* Pojedynek 1v1 */}
           <motion.button
             whileTap={{ scale: 0.98 }}
-            onClick={() => router.push("/match/new/ranked")}
-            className="w-full glass border border-transparent hover:border-border-bright rounded-2xl p-4 flex items-center gap-4 mb-8 transition-all duration-200"
+            onClick={() => router.push("/duel/new")}
+            className="w-full glass border border-accent-ink/40 hover:border-accent-ink rounded-2xl p-5 flex items-center gap-4 mb-8 transition-all duration-200"
           >
             <div className="w-11 h-11 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">
-              <Trophy className="text-accent-ink" size={22} />
+              <Swords className="text-accent-ink" size={22} />
             </div>
             <div className="flex-1 text-left">
-              <p className="font-bold text-base">Mecz rankingowy</p>
-              <p className="text-sm text-muted">501 / 301 · liczy się do statystyk</p>
-            </div>
-            <ChevronRight size={18} className="text-muted" />
-          </motion.button>
-
-          {/* Pojedynek 1v1 */}
-          <p className="text-xs font-bold text-muted uppercase tracking-widest mb-3">Pojedynek</p>
-          <motion.button
-            whileTap={{ scale: 0.98 }}
-            onClick={() => router.push("/duel")}
-            className="w-full glass border border-transparent hover:border-border-bright rounded-2xl p-4 flex items-center gap-4 mb-8 transition-all duration-200"
-          >
-            <div className="w-11 h-11 rounded-xl bg-danger/10 flex items-center justify-center shrink-0">
-              <Swords className="text-danger-ink" size={22} />
-            </div>
-            <div className="flex-1 text-left">
-              <p className="font-bold text-base">Pojedynki i mini-ligi</p>
-              <p className="text-sm text-muted">1 na 1 albo liga każdy z każdym · osobna tabela</p>
+              <p className="font-bold text-lg">Pojedynek lub liga</p>
+              <p className="text-sm text-muted">1 na 1 albo liga 3–8 graczy</p>
             </div>
             <ChevronRight size={18} className="text-muted" />
           </motion.button>
@@ -82,7 +65,7 @@ export default function NewGamePage() {
             </div>
             <div className="flex-1 text-left">
               <p className="font-bold text-base">Turniej pucharowy</p>
-              <p className="text-sm text-muted">3–8 graczy · osobny tryb, nie liczy się do statystyk</p>
+              <p className="text-sm text-muted">3–8 graczy · drabinka</p>
             </div>
             <ChevronRight size={18} className="text-muted" />
           </motion.button>
@@ -99,7 +82,7 @@ export default function NewGamePage() {
             </div>
             <div className="flex-1 text-left">
               <p className="font-bold text-base">Tryb treningowy</p>
-              <p className="text-sm text-muted">Nie liczy się do rankingu</p>
+              <p className="text-sm text-muted">Gra towarzyska i ćwiczenia</p>
             </div>
             <motion.div
               animate={{ rotate: trainingOpen ? 180 : 0 }}
@@ -165,6 +148,30 @@ export default function NewGamePage() {
               </motion.div>
             )}
           </AnimatePresence>
+
+          {/* Stary tryb: mecze rankingowe 2+ graczy */}
+          <p className="text-xs font-bold text-muted uppercase tracking-widest mt-8 mb-3">Klasyczne</p>
+          <motion.button
+            whileTap={{ scale: 0.98 }}
+            onClick={() => router.push("/match/new/ranked")}
+            className="w-full glass border border-transparent hover:border-border-bright rounded-2xl p-4 flex items-center gap-4 mb-2 transition-all duration-200"
+          >
+            <div className="w-11 h-11 rounded-xl bg-accent/10 flex items-center justify-center shrink-0">
+              <Trophy className="text-accent-ink" size={22} />
+            </div>
+            <div className="flex-1 text-left">
+              <p className="font-bold text-base">Mecz rankingowy</p>
+              <p className="text-sm text-muted">501 / 301 · osobny ranking</p>
+            </div>
+            <ChevronRight size={18} className="text-muted" />
+          </motion.button>
+          <TrainingCard
+            icon={<History size={20} className="text-muted" />}
+            iconBg="bg-surface-light"
+            label="Historia klasycznych meczów"
+            desc="Rankingowe i towarzyskie"
+            onClick={() => router.push("/match/history")}
+          />
         </motion.div>
       </main>
       <NavBar />
