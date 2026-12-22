@@ -1,0 +1,4 @@
+.env
+!.env.example
+dump.log
+__pycache__/

@@ -1,0 +1,4 @@
+# Skrypty dla Linuksa: zawsze LF, także po pobraniu na Windowsie
+*.sh text eol=lf
+*.py text eol=lf
+.env.example text eol=lf

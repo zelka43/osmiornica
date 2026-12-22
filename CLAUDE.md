@@ -109,7 +109,7 @@ Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to 
 
 ## Autodarts (kamerki)
 
-- Mostek `../autodarts-bridge/bridge.py` (mini PC z Autodarts) czyta Board Managera (port 3180)
+- Mostek `autodarts-bridge/bridge.py` (mini PC z Autodarts) czyta Board Managera (port 3180)
   i wysyła stan wizyty kanałem Supabase **Realtime Broadcast** `autodarts` (bez tabeli/migracji).
 - Odbiór: `subscribeToAutodarts` (store) → `useAutodarts` → `handleBoard` w `match/[id]`.
   Czysta logika i testy: `lib/autodarts.ts`. Włączane per urządzenie przyciskiem „Kamery”
