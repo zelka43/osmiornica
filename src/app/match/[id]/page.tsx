@@ -16,9 +16,11 @@ import {
   Target,
   Swords,
   WifiOff,
+  Camera,
 } from "lucide-react";
 import {
   getMatchById,
+  getDuelRoundLimits,
   saveMatch,
   setActiveMatch,
   getPlayers,
@@ -46,7 +48,8 @@ import {
   countLegWins,
   applyRoundLimit,
   isDrawnLeg,
-  DUEL_MAX_ROUNDS,
+  DEFAULT_DUEL_ROUND_LIMITS,
+  type DuelRoundLimits,
 } from "@/lib/matchEngine";
 import { seriesResult } from "@/lib/duel";
 import { applyLegResult } from "@/lib/tournament";
@@ -65,6 +68,19 @@ import {
 } from "@/lib/voice";
 import { updatePlayerStatsAfterMatch, calculateThreeDartAvg } from "@/lib/statsCalculator";
 import DartInput from "@/components/match/DartInput";
+import { useAutodarts } from "@/lib/useAutodarts";
+import {
+  AUTODARTS_DEVICE_KEY,
+  autoTurnId,
+  effectiveDarts,
+  isTakeout,
+  isVisitUsed,
+  padTurn,
+  rememberAutoVisit,
+  type BoardState,
+  type DartEdit,
+} from "@/lib/autodarts";
+import { processDartByDartTurn } from "@/lib/dartLogic";
 import PostMatchStats from "@/components/match/PostMatchStats";
 import PlayerAvatar from "@/components/ui/PlayerAvatar";
 import type { Match, Dart, Player } from "@/types";
@@ -155,6 +171,11 @@ export default function MatchPage({
   // Checkout wpisany w tej sesji — tylko taki można cofnąć (nie stary mecz z historii)
   const [checkoutUndoable, setCheckoutUndoable] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Limit tur do remisu w pojedynkach (ustawienie admina) — czytany raz przy otwarciu meczu
+  const [roundLimits, setRoundLimits] = useState<DuelRoundLimits>(DEFAULT_DUEL_ROUND_LIMITS);
+  // Autodarts (kamerki): to urządzenie przyjmuje rzuty z mostka + ręczne poprawki bieżącej wizyty
+  const [autodartsOn, setAutodartsOn] = useState(false);
+  const [dartEdit, setDartEdit] = useState<DartEdit | null>(null);
   // Pojedynek będący spotkaniem mini-ligi → powrót do ligi zamiast listy pojedynków
   const [leagueId, setLeagueId] = useState<string | null>(null);
   // Rozstrzygnięta seria (pojedynek/turniej) — do okna podsumowania
@@ -311,10 +332,12 @@ export default function MatchPage({
       try {
         const savedMode = localStorage.getItem("dart_input_mode");
         if (savedMode === "quick" || savedMode === "detailed") setInputMode(savedMode);
+        setAutodartsOn(localStorage.getItem(AUTODARTS_DEVICE_KEY) === "1");
       } catch {}
       setMounted(true);
     }
     load();
+    getDuelRoundLimits().then(setRoundLimits);
 
     // Live sync: Supabase Realtime + wolny fallback polling
     const unsubscribe = subscribeToMatch(id, acceptRemote);
@@ -444,16 +467,69 @@ export default function MatchPage({
     void commitTurn(applyQuickTurn(match, score, isDoubleFinish, count, uuidv4(), now()));
   };
 
-  const applyTurnDetailed = (darts: Dart[]) => {
-    if (!match || match.status !== "active" || !acceptSubmit()) return;
-    void commitTurn(applyDetailedTurn(match, darts, uuidv4(), now()));
+  const applyTurnDetailed = (darts: Dart[], turnId: string = uuidv4()): boolean => {
+    if (!match || match.status !== "active" || !acceptSubmit()) return false;
+    void commitTurn(applyDetailedTurn(match, darts, turnId, now()));
+    return true;
+  };
+
+  // ─── Autodarts: tura z kamer ───
+  // Id tury = id wizyty z mostka, więc ta sama wizyta nigdy nie zapisze się dwa razy
+  // (ani w tym meczu, ani w kolejnym legu/rewanżu, gdy lotki checkoutu jeszcze są w tarczy).
+  const isVisitCommitted = (m: Match, visit: string) => isVisitUsed(visit, m);
+
+  const commitVisitTurn = (m: Match, darts: Dart[], visit: string) => {
+    if (!applyTurnDetailed(darts, autoTurnId(visit))) return;
+    rememberAutoVisit(visit, m.id);
+    setDartEdit(null);
+  };
+
+  const commitAutoTurn = (darts: Dart[], visit: string) => {
+    const m = latestRef.current ?? match;
+    if (!m || m.status !== "active" || darts.length === 0 || isVisitCommitted(m, visit)) return;
+    const remaining = m.scores[m.playerIds[m.currentPlayerIndex]].remaining;
+    commitVisitTurn(m, padTurn(remaining, darts), visit);
+  };
+
+  const handleBoard = (prev: BoardState | null, next: BoardState) => {
+    const m = latestRef.current ?? match;
+    if (!prev || !m || m.status !== "active") return;
+    // Koniec wizyty (wyjmowanie lotek albo nowa wizyta) → zapis tego, co było w tarczy
+    if (prev.visit !== next.visit || (isTakeout(next) && !isTakeout(prev))) {
+      if (!isVisitCommitted(m, prev.visit)) commitAutoTurn(effectiveDarts(prev, dartEdit, false), prev.visit);
+      return;
+    }
+    // Checkout z kamer → od razu (bust i zwykłą turę zapisuje wyjęcie lotek)
+    const changed = JSON.stringify(prev.darts) !== JSON.stringify(next.darts);
+    if (!changed || isVisitCommitted(m, next.visit)) return;
+    const darts = effectiveDarts(next, dartEdit, false);
+    const remaining = m.scores[m.playerIds[m.currentPlayerIndex]].remaining;
+    if (processDartByDartTurn(remaining, darts).isCheckout) commitAutoTurn(darts, next.visit);
+  };
+
+  const { board, online: autodartsOnline } = useAutodarts(
+    mounted && autodartsOn && inputMode === "detailed",
+    handleBoard
+  );
+
+  const toggleAutodarts = () => {
+    const on = !autodartsOn;
+    setAutodartsOn(on);
+    setDartEdit(null);
+    if (on) setInputMode("detailed");
+    try {
+      if (on) localStorage.setItem("dart_input_mode", "detailed");
+      localStorage.setItem(AUTODARTS_DEVICE_KEY, on ? "1" : "0");
+    } catch {}
   };
 
   // Wspólny koniec tury: zapis, głos/animacja, a po checkoucie statystyki i seria
   const commitTurn = async (afterTurn: Match) => {
-    // Pojedynki: po 20 turach każdego gracza bez zamknięcia leg kończy się remisem
+    // Pojedynki: po N turach każdego gracza bez zamknięcia leg kończy się remisem (N z ustawień admina)
     const updated =
-      afterTurn.matchType === "duel" ? applyRoundLimit(afterTurn, DUEL_MAX_ROUNDS, now()) : afterTurn;
+      afterTurn.matchType === "duel"
+        ? applyRoundLimit(afterTurn, roundLimits[afterTurn.gameMode], now())
+        : afterTurn;
     const turn = updated.turns[updated.turns.length - 1];
     const name = updated.playerNames[updated.playerIds.indexOf(turn.playerId)];
     if (turn.isCheckout) {
@@ -703,6 +779,13 @@ export default function MatchPage({
   const currentRemaining = match.scores[currentPlayerId]?.remaining ?? 0;
   const checkoutHint = currentRemaining <= 170 ? getCheckout(currentRemaining) : null;
 
+  const duelRoundLimit = roundLimits[match.gameMode];
+  // Lotki w polu wpisu: z kamer + poprawki (wizyta już zapisana → pusto)
+  const boardVisitCommitted = !!board && isVisitCommitted(match, board.visit);
+  const autoDarts = board ? effectiveDarts(board, dartEdit, boardVisitCommitted) : null;
+  // Remisowy leg: liczba tur z danych (nie z ustawienia, które mogło się zmienić)
+  const drawnRounds = Math.floor(match.turns.length / match.playerIds.length);
+
   // W turnieju/pojedynku: "Leg 2 · 1–0 · do 2" zamiast numeru rundy
   const legBadge =
     match.matchType === "tournament" || match.matchType === "duel"
@@ -710,8 +793,8 @@ export default function MatchPage({
         ? `Leg ${legInfo.legNo}${
             legInfo.scoreLine !== "0–0" ? ` · ${legInfo.scoreLine}` : ""
           } · do ${legInfo.target}${
-            match.matchType === "duel"
-              ? ` · ${Math.min(Math.floor(match.turns.length / match.playerIds.length) + 1, DUEL_MAX_ROUNDS)}/${DUEL_MAX_ROUNDS}`
+            match.matchType === "duel" && duelRoundLimit > 0
+              ? ` · ${Math.min(Math.floor(match.turns.length / match.playerIds.length) + 1, duelRoundLimit)}/${duelRoundLimit}`
               : ""
           }`
         : null
@@ -1034,6 +1117,7 @@ export default function MatchPage({
         <div className="px-4 pb-4 safe-bottom">
           {/* Tryb wpisywania + bieżący wynik tury (rzucającego pokazuje karta główna) */}
           <div className="flex items-center justify-between mb-2 min-h-11">
+            <div className="flex items-center">
             <div className="flex gap-1 p-0.5 bg-surface rounded-lg">
               <button
                 onClick={() => {
@@ -1062,6 +1146,29 @@ export default function MatchPage({
                 Szczegółowy
               </button>
             </div>
+            <button
+              onClick={toggleAutodarts}
+              aria-pressed={autodartsOn}
+              title="Rzuty z kamer Autodarts na tym urządzeniu"
+              className={`ml-2 flex items-center gap-1.5 px-3 py-1 rounded-lg text-[10px] font-bold transition-all ${
+                autodartsOn ? "bg-info/15 text-info-ink" : "bg-surface text-muted"
+              }`}
+            >
+              <Camera size={12} />
+              Kamery
+              {autodartsOn && (
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${autodartsOnline ? "bg-accent" : "bg-danger"}`}
+                  aria-label={autodartsOnline ? "online" : "offline"}
+                />
+              )}
+            </button>
+            </div>
+            {inputMode === "detailed" && autodartsOn && (
+              <span className="text-[10px] text-muted text-right">
+                {autodartsOnline ? "auto-zapis" : "mostek offline"}
+              </span>
+            )}
             {inputMode === "quick" && (
               <motion.span
                 animate={invalidScore ? { x: [0, -8, 8, -6, 6, 0] } : { x: 0 }}
@@ -1130,7 +1237,18 @@ export default function MatchPage({
           ) : (
             <DartInput
               remaining={currentRemaining}
-              onConfirm={(darts) => applyTurnDetailed(darts)}
+              darts={autoDarts ?? undefined}
+              onDartsChange={
+                board
+                  ? (d) => setDartEdit({ visit: board.visit, darts: d, boardLen: board.darts.length })
+                  : undefined
+              }
+              onConfirm={(darts) => {
+                // Lotki z kamer w tej wizycie → id wizyty (bez podwójnego zapisu po wyjęciu lotek)
+                if (board && board.darts.length > 0 && !boardVisitCommitted) {
+                  commitVisitTurn(match, darts, board.visit);
+                } else applyTurnDetailed(darts);
+              }}
             />
           )}
         </div>
@@ -1239,7 +1357,7 @@ export default function MatchPage({
                 <>
                   <h3 className="text-lg font-bold mb-1">Remis w legu</h3>
                   <p className="text-sm text-muted mb-5">
-                    {DUEL_MAX_ROUNDS} tur bez zamknięcia. Wszystko się zgadza?
+                    {drawnRounds} tur bez zamknięcia. Wszystko się zgadza?
                   </p>
                 </>
               )}
@@ -1395,7 +1513,7 @@ export default function MatchPage({
                       {match.winnerName ?? "Remis"}
                     </h2>
                     <p className="text-muted text-sm">
-                      {match.winnerName ? "wygrywa mecz!" : `${DUEL_MAX_ROUNDS} tur bez zamknięcia`}
+                      {match.winnerName ? "wygrywa mecz!" : `${drawnRounds} tur bez zamknięcia`}
                     </p>
                   </>
                 )}

@@ -6,6 +6,9 @@ import {
   createMatch,
   seriesStarterIndex,
   countLegWins,
+  applyRoundLimit,
+  isDrawnLeg,
+  parseRoundLimit,
 } from "./matchEngine";
 import { validateScore, canCheckout, processDartByDartTurn } from "./dartLogic";
 import type { Dart, Match } from "@/types";
@@ -138,5 +141,32 @@ describe("serie legów", () => {
   it("liczy tylko ukończone legi", () => {
     const leg = (winnerId: string | null, status: Match["status"]) => ({ ...newMatch(), winnerId, status });
     expect(countLegWins([leg("a", "completed"), leg("a", "completed"), leg("b", "active")])).toEqual({ a: 2 });
+  });
+});
+
+describe("limit tur do remisu (ustawienie admina)", () => {
+  it("parseRoundLimit: brak/śmieci → 20, zakres 0–99", () => {
+    expect(parseRoundLimit(null)).toBe(20);
+    expect(parseRoundLimit("")).toBe(20);
+    expect(parseRoundLimit("abc")).toBe(20);
+    expect(parseRoundLimit("-3")).toBe(20);
+    expect(parseRoundLimit("7.5")).toBe(20);
+    expect(parseRoundLimit("12")).toBe(12);
+    expect(parseRoundLimit("0")).toBe(0);
+    expect(parseRoundLimit("500")).toBe(99);
+  });
+
+  it("limit 0 = leg nigdy nie kończy się remisem", () => {
+    let m = createMatch({ id: "m", createdAt: 0, gameMode: "301", startingScore: 301, playerIds: ["a", "b"], playerNames: ["A", "B"], matchType: "duel" });
+    for (let i = 0; i < 60; i++) m = applyRoundLimit(applyQuickTurn(m, 0, false, 0, `t${i}`, i), 0, i);
+    expect(m.status).toBe("active");
+  });
+
+  it("własny limit (8 tur) kończy leg remisem po 8 turach każdego", () => {
+    let m = createMatch({ id: "m", createdAt: 0, gameMode: "301", startingScore: 301, playerIds: ["a", "b"], playerNames: ["A", "B"], matchType: "duel" });
+    for (let i = 0; i < 15; i++) m = applyRoundLimit(applyQuickTurn(m, 0, false, 0, `t${i}`, i), 8, i);
+    expect(m.status).toBe("active");
+    m = applyRoundLimit(applyQuickTurn(m, 0, false, 0, "t15", 15), 8, 15);
+    expect(isDrawnLeg(m)).toBe(true);
   });
 });

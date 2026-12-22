@@ -235,17 +235,30 @@ export function countLegWins(legs: Match[]): Record<string, number> {
   return wins;
 }
 
-/** Pojedynki: leg bez zamknięcia po tylu turach KAŻDEGO gracza kończy się remisem. */
+/** Pojedynki: leg bez zamknięcia po tylu turach KAŻDEGO gracza kończy się remisem (domyślnie). */
 export const DUEL_MAX_ROUNDS = 20;
+
+/** Limity tur do remisu w pojedynkach, osobno dla 301 i 501 (ustawia admin w /dev). 0 = bez remisów. */
+export type DuelRoundLimits = Record<GameMode, number>;
+export const DEFAULT_DUEL_ROUND_LIMITS: DuelRoundLimits = { "301": DUEL_MAX_ROUNDS, "501": DUEL_MAX_ROUNDS };
+export const DUEL_ROUND_LIMIT_MAX = 99;
+
+/** Wartość z app_state → limit tur. Brak/śmieci → domyślne 20; zakres 0–99. */
+export function parseRoundLimit(raw: string | null | undefined): number {
+  if (raw === null || raw === undefined || raw.trim() === "") return DUEL_MAX_ROUNDS;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) return DUEL_MAX_ROUNDS;
+  return Math.min(n, DUEL_ROUND_LIMIT_MAX);
+}
 
 /** Leg zakończony bez zwycięzcy (remis po limicie tur). */
 export function isDrawnLeg(m: Match): boolean {
   return m.status === "completed" && !m.winnerId;
 }
 
-/** Kończy aktywny leg remisem, gdy każdy gracz wykonał już `maxRounds` tur. */
+/** Kończy aktywny leg remisem, gdy każdy gracz wykonał już `maxRounds` tur (0 = bez limitu). */
 export function applyRoundLimit(match: Match, maxRounds: number, timestamp: number): Match {
-  if (match.status !== "active") return match;
+  if (match.status !== "active" || maxRounds <= 0) return match;
   const everyoneDone = match.playerIds.every(
     (pid) => match.turns.filter((t) => t.playerId === pid).length >= maxRounds
   );

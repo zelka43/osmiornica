@@ -10,6 +10,9 @@ import { getCheckout } from "@/lib/checkouts";
 interface DartInputProps {
   remaining: number;
   onConfirm: (darts: Dart[], turnTotal: number) => void;
+  /** Tryb sterowany (np. lotki z kamer Autodarts): lotki trzyma rodzic. */
+  darts?: Dart[];
+  onDartsChange?: (darts: Dart[]) => void;
 }
 
 type Multiplier = 1 | 2 | 3;
@@ -27,8 +30,13 @@ function dartLabel(dart: Dart): string {
   return `${prefix}${dart.segment}`;
 }
 
-export default function DartInput({ remaining, onConfirm }: DartInputProps) {
-  const [darts, setDarts] = useState<Dart[]>([]);
+export default function DartInput({ remaining, onConfirm, darts: controlledDarts, onDartsChange }: DartInputProps) {
+  const [ownDarts, setOwnDarts] = useState<Dart[]>([]);
+  const darts = controlledDarts ?? ownDarts;
+  const setDarts = (next: Dart[]) => {
+    if (onDartsChange) onDartsChange(next);
+    else setOwnDarts(next);
+  };
   const [multiplier, setMultiplier] = useState<Multiplier>(1);
 
   const preview = useMemo(() => {
@@ -67,7 +75,7 @@ export default function DartInput({ remaining, onConfirm }: DartInputProps) {
   };
 
   const undoLastDart = () => {
-    setDarts((prev) => prev.slice(0, -1));
+    setDarts(darts.slice(0, -1));
   };
 
   const handleConfirm = () => {

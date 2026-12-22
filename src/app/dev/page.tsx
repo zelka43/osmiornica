@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
-import { Shield, Trash2, Calendar, Download, Upload, AlertTriangle, ArrowLeft, Target, Trophy } from "lucide-react";
+import { Shield, Trash2, Calendar, Download, Upload, AlertTriangle, ArrowLeft, Target, Trophy, Swords } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   deleteMatchesSince,
@@ -15,8 +15,11 @@ import {
   deleteMatch,
   getAppSetting,
   setAppSetting,
+  getDuelRoundLimits,
+  setDuelRoundLimit,
 } from "@/lib/store";
-import type { Match } from "@/types";
+import { DEFAULT_DUEL_ROUND_LIMITS, DUEL_ROUND_LIMIT_MAX } from "@/lib/matchEngine";
+import type { Match, GameMode } from "@/types";
 
 const DEV_PASSWORD = "dart2024";
 
@@ -37,11 +40,17 @@ export default function DevPage() {
   const [allMatches, setAllMatches] = useState<Match[]>([]);
   const [confirmDeleteMatchId, setConfirmDeleteMatchId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [roundDraft, setRoundDraft] = useState<Record<GameMode, string>>({
+    "301": String(DEFAULT_DUEL_ROUND_LIMITS["301"]),
+    "501": String(DEFAULT_DUEL_ROUND_LIMITS["501"]),
+  });
 
   useEffect(() => {
     async function loadSettings() {
       const saved = await getAppSetting("ranking_mode");
       if (saved === "points" || saved === "winpct" || saved === "rating") setRankingMode(saved);
+      const limits = await getDuelRoundLimits();
+      setRoundDraft({ "301": String(limits["301"]), "501": String(limits["501"]) });
     }
     loadSettings();
   }, []);
@@ -116,6 +125,17 @@ export default function DevPage() {
     await setAppSetting("ranking_mode", mode);
     const labels = { winpct: "% zwycięstw", points: "Pokonani × Win%", rating: "W/E[W]" };
     showMessage(`Tryb rankingu: ${labels[mode]}`);
+  };
+
+  const handleSaveRoundLimit = async (mode: GameMode) => {
+    const n = Number(roundDraft[mode]);
+    if (!Number.isInteger(n) || n < 0 || n > DUEL_ROUND_LIMIT_MAX) {
+      showMessage(`Podaj liczbę kolejek od 0 do ${DUEL_ROUND_LIMIT_MAX}.`, "error");
+      return;
+    }
+    const ok = await setDuelRoundLimit(mode, n);
+    if (ok) showMessage(n === 0 ? `Pojedynki ${mode}: bez remisów.` : `Pojedynki ${mode}: remis po ${n} kolejkach.`);
+    else showMessage("Nie udało się zapisać ustawienia (brak połączenia?).", "error");
   };
 
   const handleExport = async () => {
@@ -387,6 +407,40 @@ export default function DevPage() {
               {rankingMode === "points" && "Pkt = Pokonani gracze × Win%. Nagradza wygrywanie z większymi grupami."}
               {rankingMode === "rating" && "W/E[W]: wygrane / oczekiwane wygrane (Σ 1/n). Wygrana z 6 osobami = 6× trudniejsza niż z 2."}
             </p>
+          </motion.div>
+
+          {/* Duel draw limit */}
+          <motion.div variants={item} className="glass rounded-2xl p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <Swords size={18} className="text-accent-ink" />
+              <h2 className="text-sm font-bold text-foreground">Remisy w pojedynkach</h2>
+            </div>
+            <p className="text-xs text-muted">
+              Po ilu kolejkach każdego gracza bez zamknięcia leg pojedynku (i mini-ligi) kończy się remisem.
+              0 = bez remisów, gra do skutku. Zmiana działa od następnego otwarcia meczu.
+            </p>
+            {(["301", "501"] as const).map((mode) => (
+              <div key={mode} className="flex items-center gap-2">
+                <span className="w-12 font-mono text-sm font-bold text-foreground">{mode}</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={DUEL_ROUND_LIMIT_MAX}
+                  value={roundDraft[mode]}
+                  onChange={(e) => setRoundDraft((d) => ({ ...d, [mode]: e.target.value }))}
+                  className="flex-1 min-w-0 bg-surface border border-border rounded-xl px-3 py-2 text-sm text-foreground font-mono"
+                  aria-label={`Limit kolejek dla ${mode}`}
+                />
+                <span className="text-xs text-muted">kolejek</span>
+                <button
+                  onClick={() => handleSaveRoundLimit(mode)}
+                  className="rounded-xl px-3 py-2 text-xs font-bold bg-accent/15 text-accent-ink hover:bg-accent/25 transition-all"
+                >
+                  Zapisz
+                </button>
+              </div>
+            ))}
           </motion.div>
 
           {/* Recalculate doubles */}

@@ -1,5 +1,7 @@
-import { Player, Match, H2HRecord, PlayerStats, Tournament, League, emptyStats } from "@/types";
+import { Player, Match, H2HRecord, PlayerStats, Tournament, League, GameMode, emptyStats } from "@/types";
 import { supabase } from "./supabase";
+import { parseRoundLimit, type DuelRoundLimits } from "./matchEngine";
+import { AUTODARTS_CHANNEL } from "./autodarts";
 import { v4 as uuidv4 } from "uuid";
 
 // ─── Players ───
@@ -653,16 +655,32 @@ export async function getAppSetting(key: string): Promise<string | null> {
     .from("app_state")
     .select("value")
     .eq("key", key)
-    .single();
+    .maybeSingle(); // brak klucza = null, bez błędu 406
   if (error || !data) return null;
   return data.value as string | null;
 }
 
-export async function setAppSetting(key: string, value: string): Promise<void> {
+export async function setAppSetting(key: string, value: string): Promise<boolean> {
   const { error } = await supabase
     .from("app_state")
     .upsert({ key, value });
   if (error) console.error("setAppSetting error:", error);
+  return !error;
+}
+
+// Limit tur do remisu w pojedynkach — klucze app_state "duel_max_rounds_301" / "_501"
+const duelRoundsKey = (mode: GameMode) => `duel_max_rounds_${mode}`;
+
+export async function getDuelRoundLimits(): Promise<DuelRoundLimits> {
+  const [r301, r501] = await Promise.all([
+    getAppSetting(duelRoundsKey("301")),
+    getAppSetting(duelRoundsKey("501")),
+  ]);
+  return { "301": parseRoundLimit(r301), "501": parseRoundLimit(r501) };
+}
+
+export async function setDuelRoundLimit(mode: GameMode, rounds: number): Promise<boolean> {
+  return setAppSetting(duelRoundsKey(mode), String(rounds));
 }
 
 // ─── Real-time ───
@@ -687,6 +705,17 @@ export function subscribeToMatch(
     )
     .subscribe();
 
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+// Autodarts: stan tarczy z mostka (Realtime Broadcast, bez tabeli i migracji)
+export function subscribeToAutodarts(callback: (payload: unknown) => void): () => void {
+  const channel = supabase
+    .channel(AUTODARTS_CHANNEL)
+    .on("broadcast", { event: "state" }, (msg) => callback(msg.payload))
+    .subscribe();
   return () => {
     supabase.removeChannel(channel);
   };

@@ -16,10 +16,11 @@ import {
   getActiveMatch,
   getLeagues,
   saveLeague,
+  getDuelRoundLimits,
 } from "@/lib/store";
 import { computeDuelTable, groupDuels } from "@/lib/duel";
 import { buildSchedule, fixtureStates, computeLeagueTable } from "@/lib/league";
-import { createMatch } from "@/lib/matchEngine";
+import { createMatch, DEFAULT_DUEL_ROUND_LIMITS, type DuelRoundLimits } from "@/lib/matchEngine";
 import type { Player, Match, GameMode, League } from "@/types";
 import { PLAYER_COLORS } from "@/types";
 import { v4 as uuidv4 } from "uuid";
@@ -53,14 +54,17 @@ export default function DuelPage() {
   const [gameMode, setGameMode] = useState<GameMode>("501");
   const [legsTarget, setLegsTarget] = useState(2);
   const [doubleRound, setDoubleRound] = useState(false);
+  const [roundLimits, setRoundLimits] = useState<DuelRoundLimits>(DEFAULT_DUEL_ROUND_LIMITS);
 
   useEffect(() => {
     async function load() {
-      const [p, m, l] = await Promise.all([
+      const [p, m, l, r] = await Promise.all([
         getPlayers(),
         getMatches({ withTurns: false }),
         getLeagues(),
+        getDuelRoundLimits(),
       ]);
+      setRoundLimits(r);
       setPlayers(p);
       setMatches(m);
       setLeagues(l);
@@ -269,7 +273,9 @@ export default function DuelPage() {
               )}
 
               <p className="text-xs text-muted">
-                Leg bez zamknięcia po 20 turach każdego gracza kończy się remisem.
+                {roundLimits[gameMode] > 0
+                  ? `Leg bez zamknięcia po ${roundLimits[gameMode]} turach każdego gracza kończy się remisem.`
+                  : "Bez remisów — leg trwa do zamknięcia."}
                 {kind === "league" && " W tabeli: 3 pkt za wygraną, 1 za remis."}
               </p>
 

@@ -84,9 +84,11 @@ Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to 
 
 ## Pojedynki: remisy i mini-ligi
 
-- **Remis po 20 turach**: leg pojedynku (`matchType "duel"`) bez zamknięcia, gdy KAŻDY gracz
-  ma `DUEL_MAX_ROUNDS` (20) tur → `applyRoundLimit` kończy go remisem (`completed`, `winnerId: null`,
-  `isDrawnLeg`). Turnieje bez remisów.
+- **Remis po N turach**: leg pojedynku (`matchType "duel"`) bez zamknięcia, gdy KAŻDY gracz
+  ma N tur → `applyRoundLimit` kończy go remisem (`completed`, `winnerId: null`, `isDrawnLeg`).
+  N ustawia admin w `/dev` osobno dla 301 i 501 (`app_state`: `duel_max_rounds_301` / `_501`,
+  `getDuelRoundLimits`/`parseRoundLimit`; brak = `DUEL_MAX_ROUNDS` 20; 0 = bez remisów). Ekran meczu
+  czyta limit raz przy otwarciu; remisowy leg pokazuje liczbę tur z danych. Turnieje bez remisów.
 - **Seria „do N”** ma maks. 2N−1 legów (`seriesResult`): ktoś ma N → wygrywa; po 2N−1 legach
   więcej legów = zwycięzca, równo = remis spotkania. Tabela pojedynków: 3 pkt wygrana, 1 remis,
   potem bilans legów, potem `compareTiebreak`. Remisowy leg nie jest nikomu liczony jako przegrany.
@@ -96,6 +98,18 @@ Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to 
   Mecze **tylko po kolei** (`nextFixture` = pierwsze nierozstrzygnięte). Mini-tabela: punkty →
   bilans legów → bezpośrednie mecze w grupie remisujących → średnia. Ekran meczu wykrywa ligę
   (`leagueId`) i wraca do niej; w lidze brak rewanżu. Ligi są w eksporcie/imporcie `/dev`.
+
+## Autodarts (kamerki)
+
+- Mostek `../autodarts-bridge/bridge.py` (mini PC z Autodarts) czyta Board Managera (port 3180)
+  i wysyła stan wizyty kanałem Supabase **Realtime Broadcast** `autodarts` (bez tabeli/migracji).
+- Odbiór: `subscribeToAutodarts` (store) → `useAutodarts` → `handleBoard` w `match/[id]`.
+  Czysta logika i testy: `lib/autodarts.ts`. Włączane per urządzenie przyciskiem „Kamery”
+  (localStorage `dart_autodarts`), tylko w trybie szczegółowym; `DartInput` w trybie sterowanym
+  (`darts`/`onDartsChange`) = lotki z kamer + ręczne poprawki (`DartEdit`).
+- Zapis tury: po wyjęciu lotek (status/event „Takeout” albo nowa wizyta), checkout od razu,
+  albo „Potwierdź”. Id tury `ad-<visit>` → ta sama wizyta nie zapisze się dwa razy; cofnięcie
+  takiej tury przywraca lotki z tarczy do poprawki.
 
 ## Seria legów (turnieje i pojedynki)
 
@@ -147,7 +161,7 @@ Turniejowe/duel legi mają `matchType !== "ranked"` — stary kod bez filtra to 
   - stan wyliczalny derivuj w renderze zamiast useEffect.
 - **Live sync**: Supabase Realtime (`subscribeToMatch`) + fallback polling 30 s.
   Wymaga publikacji `supabase_realtime` dla tabeli `matches` (sekcja 5 schematu).
-- **localStorage/sessionStorage/IndexedDB**: `dart_theme`, `dart_input_mode`, `dart_voice_lang`,
+- **localStorage/sessionStorage/IndexedDB**: `dart_theme`, `dart_input_mode`, `dart_voice_lang`, `dart_autodarts`,
   `dart_unsaved_match`, IndexedDB `osmiornica-cache`,
   `history-cache`, `history-scroll`. Goście mają id `guest_*` (pomijani w statystykach).
 - **Design system i motywy: patrz DESIGN.md.** Dwa motywy (Odświeżony / Drogowskaz),
